@@ -78,7 +78,7 @@ Still open: rename/refactor across files; TreeWriter / review macros (A7).
 
 ### P2: Editing experience enhancements
 
-- Vim mode: core mode switching and vimtex-style math insert maps are available (see [Editor completion](docs/en/editor-completion.md)); text objects and quickfix remain later work
+- Vim mode: core mode switching, vimtex-style math insert maps, motions, and `ds*`/`cs*`/`ts*` surround maps are available (see [Editor completion](docs/en/editor-completion.md)); text objects and quickfix remain later work
 - more configurable command palette and keybindings
 - structure-aware navigation beyond the shipped **Outline** tab (symbols, TreeWriter-style paper view)
 - extensible snippets and completion patterns

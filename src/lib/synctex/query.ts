@@ -48,6 +48,15 @@ function longestPathSuffixSegments(a: string, b: string): number {
   return best;
 }
 
+/** `path` is `suffix`, or a directory prefix plus `suffix`. Not a filename substring (`oldmain.tex` / `main.tex`). */
+function boundaryEndsWith(path: string, suffix: string): boolean {
+  return suffix.length > 0 && (path === suffix || path.endsWith('/' + suffix));
+}
+
+function underCompileRoot(path: string, root: string): boolean {
+  return root.length > 0 && (path === root || path.startsWith(root + '/'));
+}
+
 function scoreSynctexToProject(synctexPath: string, projectPath: string, compileRootDir?: string): number {
   const ns = normPath(synctexPath);
   const p = normPath(projectPath);
@@ -55,28 +64,49 @@ function scoreSynctexToProject(synctexPath: string, projectPath: string, compile
   const bs = basename(ns);
   const bp = basename(p);
   const root = compileRootDir ? normPath(compileRootDir) : '';
+  const suffix = longestPathSuffixSegments(p, ns);
 
   let s = 0;
   if (p === ns) s = 1000;
-  else if (p.endsWith('/' + ns) || ns.endsWith('/' + p)) s = 650;
-  else if (p.endsWith(ns) || ns.endsWith(p)) s = 500;
-  else if (bp === bs && bs.length > 0) s = 100;
+  else if (boundaryEndsWith(p, ns) || boundaryEndsWith(ns, p)) s = 700 + suffix * 20;
+  else if (bp === bs && bs.length > 0) s = 100 + suffix * 10;
 
-  const suffix = longestPathSuffixSegments(p, ns);
-  if (suffix > 0) s = Math.max(s, 320 + suffix * 80);
+  if (suffix > 1) s = Math.max(s, 320 + suffix * 80);
 
   if (root) {
     const rooted = `${root}/${ns}`;
-    if (p === rooted) s = Math.max(s, 900);
-    else {
+    if (p === rooted) s = Math.max(s, 1200);
+    else if (boundaryEndsWith(p, rooted) || boundaryEndsWith(rooted, p)) {
+      s = Math.max(s, 900 + suffix * 10);
+    } else {
       const rs = longestPathSuffixSegments(p, rooted);
-      if (rs > 0) s = Math.max(s, 340 + rs * 80);
+      if (rs > 1) s = Math.max(s, 340 + rs * 80);
     }
     const stripped = p.startsWith(root + '/') ? p.slice(root.length + 1) : '';
-    if (stripped && (stripped === ns || ns.endsWith(stripped))) s = Math.max(s, 600);
+    if (
+      stripped &&
+      (stripped === ns || boundaryEndsWith(ns, stripped) || boundaryEndsWith(stripped, ns))
+    ) {
+      s = Math.max(s, 600 + longestPathSuffixSegments(stripped, ns) * 20);
+    }
+    // Another document's .tex must not outrank a file from the PDF's compile root.
+    if (s > 0 && p !== ns && !underCompileRoot(p, root)) s = Math.min(s, 240);
   }
 
   return s;
+}
+
+/** On a score tie, stay inside the compile that produced this PDF, then the closer path. */
+function betterSynctexTie(a: string, b: string, synctexPath: string, compileRootDir: string): boolean {
+  const ns = normPath(synctexPath);
+  const root = normPath(compileRootDir);
+  const aIn = underCompileRoot(a, root);
+  const bIn = underCompileRoot(b, root);
+  if (aIn !== bIn) return aIn;
+  const as = longestPathSuffixSegments(a, ns);
+  const bs = longestPathSuffixSegments(b, ns);
+  if (as !== bs) return as > bs;
+  return a.length < b.length;
 }
 
 /** Decompress `.synctex.gz` or accept plain synctex text. */
@@ -560,7 +590,10 @@ export function matchSynctexPathToProject(
   let best: { p: string; s: number } | undefined;
   for (const p of paths) {
     const s = scoreSynctexToProject(ns, p, root);
-    if (s > 0 && (!best || s > best.s)) best = { p, s };
+    if (s <= 0) continue;
+    if (!best || s > best.s || (s === best.s && betterSynctexTie(p, best.p, ns, root))) {
+      best = { p, s };
+    }
   }
 
   if (!best || best.s < 50) {
@@ -576,18 +609,29 @@ export function matchSynctexPathToProject(
 /**
  * Map synctex source path → project .tex path, with compile-main fallback (BusyTeX often uses `./main.tex`).
  */
+/** Keep .tex files from the compile that produced the open PDF. */
+function scopeTexPathsToCompileRoot(projectTexPaths: string[], compileRootDir?: string): string[] {
+  const root = compileRootDir ? normPath(compileRootDir) : '';
+  if (!root) return projectTexPaths;
+  const scoped = projectTexPaths.filter((p) => underCompileRoot(normPath(p), root));
+  return scoped.length ? scoped : projectTexPaths;
+}
+
 export function resolveSynctexProjectPath(
   synctexPath: string,
   projectTexPaths: string[],
   options?: { compileRootDir?: string; compileMainFile?: string }
 ): string | undefined {
-  const pool = [
-    ...new Set(
-      projectTexPaths
-        .map((p) => p.replace(/\\/g, '/').trim())
-        .filter((p) => isTexLikePath(p))
-    )
-  ];
+  const pool = scopeTexPathsToCompileRoot(
+    [
+      ...new Set(
+        projectTexPaths
+          .map((p) => p.replace(/\\/g, '/').trim())
+          .filter((p) => isTexLikePath(p))
+      )
+    ],
+    options?.compileRootDir
+  );
   const root = options?.compileRootDir;
   const compileMain = options?.compileMainFile ? normPath(options.compileMainFile) : '';
 
@@ -619,7 +663,15 @@ export function resolveSynctexProjectPath(
   return undefined;
 }
 
-/** Prefer the longest pool path that denotes the same file (synctex often uses compile-root-relative paths). */
+/** `path` is `base` with optional leading directories (`book/chapters/a.tex` vs `chapters/a.tex`). */
+function isPathExtension(path: string, base: string): boolean {
+  return path === base || path.endsWith('/' + base);
+}
+
+/**
+ * Map a compile-root-relative hit onto the project path for this PDF.
+ * A longer path that only shares a basename belongs to a different file.
+ */
 export function preferLongestProjectPath(
   matched: string,
   projectTexPaths: string[],
@@ -628,21 +680,17 @@ export function preferLongestProjectPath(
   const m = normPath(matched);
   const paths = [...new Set(projectTexPaths.map((p) => normPath(p)).filter(Boolean))];
   const root = compileRootDir ? normPath(compileRootDir) : '';
-  let best = m;
-  for (const p of paths) {
-    if (p === m) {
-      if (p.length > best.length) best = p;
-      continue;
-    }
-    if (p.endsWith('/' + m) || m.endsWith('/' + p)) {
-      if (p.length > best.length) best = p;
-      continue;
-    }
-    if (root && p === `${root}/${m}`) {
-      if (p.length > best.length) best = p;
-      continue;
-    }
-    if (longestPathSuffixSegments(p, m) > 0 && p.length > best.length) best = p;
+  const rooted = root && m ? `${root}/${m}` : '';
+  if (rooted && paths.includes(rooted)) return rooted;
+
+  const extensions = paths.filter((p) => isPathExtension(p, m));
+  if (root) {
+    const under = extensions.filter((p) => underCompileRoot(p, root));
+    if (under.length) return under.reduce((a, b) => (a.length <= b.length ? a : b));
+    if (paths.includes(m)) return m;
   }
-  return best;
+
+  if (paths.includes(m)) return m;
+  if (extensions.length === 1) return extensions[0];
+  return m;
 }

@@ -78,7 +78,7 @@ LatexCoder 是**自托管**协作工作区（Yjs + SQLite + 真实 Git + Tectoni
 
 ### P2：编辑体验增强
 
-- Vim 模式：基础模式切换与 vimtex 式数学插入映射已可用（见 [编辑器补全](docs/zh-CN/editor-completion.md)）；环境文本对象与 quickfix 仍在后续
+- Vim 模式：基础模式切换、vimtex 式数学插入映射、跳转与 `ds*`/`cs*`/`ts*` surround 已可用（见 [编辑器补全](docs/zh-CN/editor-completion.md)）；文本对象与 quickfix 仍在后续
 - 更强的命令面板与快捷键可配置
 - 在已交付 **大纲** 之外的结构导航（符号、TreeWriter 式论文视图）
 - 代码片段、自动补全的可扩展机制

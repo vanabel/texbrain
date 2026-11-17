@@ -16,6 +16,29 @@ import { hasMatchingEnd, latexAutocomplete } from './autocomplete';
 import { latexLintGutter } from './latex-lint';
 import { snippetFieldKeys } from './key-conflicts';
 import { expandVimtexImap } from './vimtex-imaps';
+import {
+  braceTextObject,
+  changeCmdChanges,
+  changeDelimChanges,
+  changeEnvChanges,
+  closeTokenBefore,
+  deleteCmdChanges,
+  deleteDelimChanges,
+  deleteEnvChanges,
+  delimTextObject,
+  envTextObject,
+  findSurroundingCmd,
+  findSurroundingDelim,
+  findSurroundingEnv,
+  findSurroundingMathEnv,
+  parenTextObject,
+  toggleCmdStarChanges,
+  toggleDelimModChanges,
+  toggleEnvStarChanges,
+  toggleMathEnvChanges,
+  type Change as SurroundChange,
+  type TextObjectRange
+} from './vimtex-surround';
 import { CodeMirror, getCM, Vim, vim } from '@replit/codemirror-vim';
 
 export interface EditorConfig {
@@ -190,6 +213,244 @@ if (!motionFlag.__texbrainVimMotions) {
   Vim.mapCommand('[m', 'motion', 'texbrainPrevBegin', { ...jump, forward: false }, {});
   Vim.mapCommand(']M', 'motion', 'texbrainNextEnd', { ...jump, forward: true }, {});
   Vim.mapCommand('[M', 'motion', 'texbrainPrevEnd', { ...jump, forward: false }, {});
+
+  const posOf = (text: string, offset: number) => {
+    const lines = text.split('\n');
+    let left = offset;
+    for (let line = 0; line < lines.length; line++) {
+      const len = lines[line].length;
+      if (left <= len) return { line, ch: left };
+      left -= len + 1;
+    }
+    const last = Math.max(0, lines.length - 1);
+    return { line: last, ch: (lines[last] || '').length };
+  };
+
+  const offsetAt = (text: string, line: number, ch: number) => {
+    const lines = text.split('\n');
+    let off = 0;
+    for (let i = 0; i < line && i < lines.length; i++) off += lines[i].length + 1;
+    return off + Math.min(ch, (lines[line] || '').length);
+  };
+
+  const textObjectMotion =
+    (pick: (text: string, pos: number, inner: boolean) => TextObjectRange | null, inner: boolean) =>
+    (
+      cm: MotionCm & { getValue?: () => string },
+      head: { line: number; ch: number }
+    ): { line: number; ch: number } | [{ line: number; ch: number }, { line: number; ch: number }] => {
+      const text = typeof cm.getValue === 'function' ? cm.getValue() : motionLines(cm).join('\n');
+      const pos = offsetAt(text, head.line, head.ch);
+      const range = pick(text, pos, inner);
+      if (!range) return head;
+      // Inclusive end: Vim text objects select through the last character.
+      const end = Math.max(range.from, range.to - (range.to > range.from ? 1 : 0));
+      return [posOf(text, range.from), posOf(text, end)];
+    };
+
+  Vim.defineMotion('texbrainAroundEnv', (cm, head) =>
+    textObjectMotion(envTextObject, false)(cm as MotionCm & { getValue?: () => string }, head));
+  Vim.defineMotion('texbrainInnerEnv', (cm, head) =>
+    textObjectMotion(envTextObject, true)(cm as MotionCm & { getValue?: () => string }, head));
+  Vim.defineMotion('texbrainAroundDelim', (cm, head) =>
+    textObjectMotion(delimTextObject, false)(cm as MotionCm & { getValue?: () => string }, head));
+  Vim.defineMotion('texbrainInnerDelim', (cm, head) =>
+    textObjectMotion(delimTextObject, true)(cm as MotionCm & { getValue?: () => string }, head));
+  Vim.defineMotion('texbrainAroundParen', (cm, head) =>
+    textObjectMotion(parenTextObject, false)(cm as MotionCm & { getValue?: () => string }, head));
+  Vim.defineMotion('texbrainInnerParen', (cm, head) =>
+    textObjectMotion(parenTextObject, true)(cm as MotionCm & { getValue?: () => string }, head));
+  Vim.defineMotion('texbrainAroundBrace', (cm, head) =>
+    textObjectMotion(braceTextObject, false)(cm as MotionCm & { getValue?: () => string }, head));
+  Vim.defineMotion('texbrainInnerBrace', (cm, head) =>
+    textObjectMotion(braceTextObject, true)(cm as MotionCm & { getValue?: () => string }, head));
+
+  // Prefer these over built-in `a<register>` / `i<register>` (e.g. `ab` → `()`).
+  Vim.mapCommand('ae', 'motion', 'texbrainAroundEnv', {}, {});
+  Vim.mapCommand('ie', 'motion', 'texbrainInnerEnv', {}, {});
+  Vim.mapCommand('ad', 'motion', 'texbrainAroundDelim', {}, {});
+  Vim.mapCommand('id', 'motion', 'texbrainInnerDelim', {}, {});
+  Vim.mapCommand('ab', 'motion', 'texbrainAroundParen', {}, {});
+  Vim.mapCommand('ib', 'motion', 'texbrainInnerParen', {}, {});
+  Vim.mapCommand('aB', 'motion', 'texbrainAroundBrace', {}, {});
+  Vim.mapCommand('iB', 'motion', 'texbrainInnerBrace', {}, {});
+}
+
+type VimCm = {
+  cm6?: EditorView;
+  getCursor(): { line: number; ch: number };
+  getValue(): string;
+  openDialog?: (
+    template: string,
+    callback: (value: string) => void,
+    options?: { bottom?: boolean; value?: string }
+  ) => void;
+};
+
+function absOffset(text: string, line: number, ch: number): number {
+  const lines = text.split('\n');
+  let off = 0;
+  for (let i = 0; i < line && i < lines.length; i++) off += lines[i].length + 1;
+  return off + Math.min(ch, (lines[line] || '').length);
+}
+
+function dispatchSurround(view: EditorView, changes: SurroundChange[]) {
+  if (!changes.length) return;
+  const sorted = [...changes].sort((a, b) => a.from - b.from);
+  view.dispatch({ changes: sorted });
+}
+
+const surroundFlag = globalThis as { __texbrainVimSurround?: boolean };
+if (!surroundFlag.__texbrainVimSurround) {
+  surroundFlag.__texbrainVimSurround = true;
+
+  const withView = (cm: unknown, fn: (view: EditorView, text: string, pos: number) => void) => {
+    const view = vimEditor(cm as { cm6?: EditorView });
+    if (!view || view.state.readOnly) return;
+    const text = view.state.doc.toString();
+    const cur = (cm as unknown as VimCm).getCursor();
+    fn(view, text, absOffset(text, cur.line, cur.ch));
+  };
+
+  const promptChange = (cm: VimCm, label: string, apply: (value: string) => void) => {
+    const run = (value: string) => {
+      if (value != null) apply(value);
+    };
+    if (typeof cm.openDialog === 'function') {
+      cm.openDialog(`${label} <input type="text"/>`, run, { bottom: true });
+    } else {
+      const value = window.prompt(label, '');
+      if (value != null) run(value);
+    }
+  };
+
+  Vim.defineAction('texbrainDsd', (cm) => {
+    withView(cm, (view, text, pos) => {
+      const pair = findSurroundingDelim(text, pos);
+      if (pair) dispatchSurround(view, deleteDelimChanges(pair));
+    });
+  });
+  Vim.defineAction('texbrainDsc', (cm) => {
+    withView(cm, (view, text, pos) => {
+      const cmd = findSurroundingCmd(text, pos);
+      if (cmd) dispatchSurround(view, deleteCmdChanges(cmd));
+    });
+  });
+  Vim.defineAction('texbrainDse', (cm) => {
+    withView(cm, (view, text, pos) => {
+      const env = findSurroundingEnv(text, pos);
+      if (env) dispatchSurround(view, deleteEnvChanges(env));
+    });
+  });
+  Vim.defineAction('texbrainDsDollar', (cm) => {
+    withView(cm, (view, text, pos) => {
+      const env = findSurroundingMathEnv(text, pos);
+      if (env) dispatchSurround(view, deleteEnvChanges(env));
+    });
+  });
+
+  Vim.defineAction('texbrainCsd', (cm) => {
+    withView(cm, (view, text, pos) => {
+      const pair = findSurroundingDelim(text, pos);
+      if (!pair) return;
+      promptChange(cm as unknown as VimCm, 'Change surrounding delimiter:', (value) => {
+        const changes = changeDelimChanges(pair, value);
+        if (changes) dispatchSurround(view, changes);
+      });
+    });
+  });
+  Vim.defineAction('texbrainCsc', (cm) => {
+    withView(cm, (view, text, pos) => {
+      const cmd = findSurroundingCmd(text, pos);
+      if (!cmd) return;
+      promptChange(cm as unknown as VimCm, 'Change surrounding command:', (value) => {
+        const changes = changeCmdChanges(cmd, value);
+        if (changes) dispatchSurround(view, changes);
+      });
+    });
+  });
+  Vim.defineAction('texbrainCse', (cm) => {
+    withView(cm, (view, text, pos) => {
+      const env = findSurroundingEnv(text, pos);
+      if (!env) return;
+      promptChange(cm as unknown as VimCm, 'Change surrounding environment:', (value) => {
+        const changes = changeEnvChanges(env, value);
+        if (changes) dispatchSurround(view, changes);
+      });
+    });
+  });
+  Vim.defineAction('texbrainCsDollar', (cm) => {
+    withView(cm, (view, text, pos) => {
+      const env = findSurroundingMathEnv(text, pos);
+      if (!env) return;
+      promptChange(cm as unknown as VimCm, 'Change surrounding math:', (value) => {
+        const changes = changeEnvChanges(env, value);
+        if (changes) dispatchSurround(view, changes);
+      });
+    });
+  });
+
+  Vim.defineAction('texbrainTsd', (cm) => {
+    withView(cm, (view, text, pos) => {
+      const pair = findSurroundingDelim(text, pos);
+      if (pair) dispatchSurround(view, toggleDelimModChanges(pair, false));
+    });
+  });
+  Vim.defineAction('texbrainTsD', (cm) => {
+    withView(cm, (view, text, pos) => {
+      const pair = findSurroundingDelim(text, pos);
+      if (pair) dispatchSurround(view, toggleDelimModChanges(pair, true));
+    });
+  });
+  Vim.defineAction('texbrainTsc', (cm) => {
+    withView(cm, (view, text, pos) => {
+      const cmd = findSurroundingCmd(text, pos);
+      const changes = cmd && toggleCmdStarChanges(cmd);
+      if (changes) dispatchSurround(view, changes);
+    });
+  });
+  Vim.defineAction('texbrainTss', (cm) => {
+    withView(cm, (view, text, pos) => {
+      const env = findSurroundingEnv(text, pos);
+      const changes = env && toggleEnvStarChanges(env);
+      if (changes) dispatchSurround(view, changes);
+    });
+  });
+  Vim.defineAction('texbrainTsDollar', (cm) => {
+    withView(cm, (view, text, pos) => {
+      const env = findSurroundingMathEnv(text, pos);
+      const changes = env && toggleMathEnvChanges(env);
+      if (changes) dispatchSurround(view, changes);
+    });
+  });
+
+  const edit = { isEdit: true };
+  Vim.mapCommand('dsd', 'action', 'texbrainDsd', {}, edit);
+  Vim.mapCommand('dsc', 'action', 'texbrainDsc', {}, edit);
+  Vim.mapCommand('dse', 'action', 'texbrainDse', {}, edit);
+  Vim.mapCommand('ds$', 'action', 'texbrainDsDollar', {}, edit);
+  Vim.mapCommand('csd', 'action', 'texbrainCsd', {}, edit);
+  Vim.mapCommand('csc', 'action', 'texbrainCsc', {}, edit);
+  Vim.mapCommand('cse', 'action', 'texbrainCse', {}, edit);
+  Vim.mapCommand('cs$', 'action', 'texbrainCsDollar', {}, edit);
+  Vim.mapCommand('tsd', 'action', 'texbrainTsd', {}, edit);
+  Vim.mapCommand('tsD', 'action', 'texbrainTsD', {}, edit);
+  Vim.mapCommand('tsc', 'action', 'texbrainTsc', {}, edit);
+  Vim.mapCommand('tss', 'action', 'texbrainTss', {}, edit);
+  Vim.mapCommand('ts$', 'action', 'texbrainTsDollar', {}, edit);
+
+  /** Insert-mode `]]` — close the nearest open env / delim / brace (vimtex). */
+  Vim.defineAction('texbrainDelimClose', (cm) => {
+    withView(cm, (view, text, pos) => {
+      const token = closeTokenBefore(text, pos);
+      if (!token) return;
+      view.dispatch({
+        changes: { from: pos, to: pos, insert: token },
+        selection: { anchor: pos + token.length }
+      });
+    });
+  });
+  Vim.mapCommand(']]', 'action', 'texbrainDelimClose', {}, { ...edit, context: 'insert' });
 }
 
 function vimInsertMode(view: EditorView): boolean | null {

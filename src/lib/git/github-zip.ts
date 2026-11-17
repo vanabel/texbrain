@@ -91,6 +91,33 @@ async function fetchArrayBuffer(url: string, corsProxy: string): Promise<ArrayBu
   throw lastErr instanceof Error ? lastErr : new Error(String(lastErr));
 }
 
+const BINARY_ZIP_EXT =
+  /\.(pdf|png|jpe?g|gif|webp|bmp|ico|zip|gz|tgz|xz|bz2|7z|tar|mp3|mp4|webm|woff2?|ttf|otf|eot|bin|wasm|mps|eps|ai)$/i;
+
+/** GitHub archive members are `Repo-ref/path/in/repo`. */
+export function repoRelativeFromGithubZipPath(zipPath: string): string | null {
+  if (!zipPath || zipPath.endsWith('/')) return null;
+  const slash = zipPath.indexOf('/');
+  if (slash < 0) return null;
+  const rel = zipPath.slice(slash + 1).replace(/^\/+/, '');
+  return rel || null;
+}
+
+export function extractGithubZipEntries(
+  unzipped: Record<string, Uint8Array>,
+  keep: (repoRelativePath: string) => boolean
+): { textFiles: Map<string, string>; binaryFiles: Map<string, Uint8Array> } {
+  const textFiles = new Map<string, string>();
+  const binaryFiles = new Map<string, Uint8Array>();
+  for (const [path, data] of Object.entries(unzipped)) {
+    const rel = repoRelativeFromGithubZipPath(path);
+    if (!rel || !keep(rel)) continue;
+    if (BINARY_ZIP_EXT.test(rel)) binaryFiles.set(rel, data.slice());
+    else textFiles.set(rel, utf8Decoder.decode(data));
+  }
+  return { textFiles, binaryFiles };
+}
+
 /**
  * Keep only zip entries under `subfolder` (e.g. `examples`).
  * Supports GitHub-style paths (`repo-main/examples/...`) and archives whose keys start with `examples/...`.
@@ -130,8 +157,10 @@ export async function downloadGithubSubfolderAsMaps(
   subfolder: string,
   corsProxy: string,
   /** When set, download this branch only. Otherwise try `main` then `master`. */
-  branchHint?: string
-): Promise<{ textFiles: Map<string, string> }> {
+  branchHint?: string,
+  /** When set, replaces the `subfolder/` prefix filter (paths are repo-relative, without the zip root). */
+  keep?: (repoRelativePath: string) => boolean
+): Promise<{ textFiles: Map<string, string>; binaryFiles: Map<string, Uint8Array> }> {
   const prefix = subfolder.replace(/^\/+|\/+$/g, '');
 
   const hint = branchHint?.trim().replace(/^refs\/heads\//i, '');
@@ -153,13 +182,15 @@ export async function downloadGithubSubfolderAsMaps(
   }
 
   const unzipped = unzipSync(new Uint8Array(zipBuf));
-  const textFiles = extractSubfolderFromUnzipped(unzipped, prefix);
+  const needle = `${prefix}/`;
+  const accept = keep ?? ((rel: string) => rel.startsWith(needle));
+  const extracted = extractGithubZipEntries(unzipped, accept);
 
-  if (textFiles.size === 0) {
+  if (extracted.textFiles.size + extracted.binaryFiles.size === 0) {
     throw new Error(
-      `No files found under "${prefix}/" in the archive. Is the branch name correct (tried: ${branches.join(', ')})?`
+      `No matching files in the archive. Is the branch name correct (tried: ${branches.join(', ')})?`
     );
   }
 
-  return { textFiles };
+  return extracted;
 }

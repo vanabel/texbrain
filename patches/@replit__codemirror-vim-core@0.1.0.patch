@@ -1,8 +1,116 @@
 diff --git a/vim.js b/vim.js
-index 3cafa6bcf0c99f2ae25a5da8936d3f29445f2d6d..f5f23aa1e7d3a650ca6cb672a3a7ba94d1f32f6e 100644
+index 3cafa6bcf0c99f2ae25a5da8936d3f29445f2d6d..texbrainvimsurround0003 100644
 --- a/vim.js
 +++ b/vim.js
-@@ -3958,6 +3958,13 @@ export function initVim(CM) {
+@@ -803,6 +803,8 @@
+ 
+   /** @type {number | undefined|false} */
+   var lastInsertModeKeyTimer;
++  var lastAmbiguousKeyTimer;
++  var lastAmbiguousKeys;
+   var vimApi = {
+     enterVimMode: enterVimMode,
+     leaveVimMode: leaveVimMode,
+@@ -1012,13 +1014,55 @@
+           mainKey = vim.inputState.operatorShortcut;
+         }
+         var match = commandDispatcher.matchCommand(mainKey, defaultKeymap, vim.inputState, context);
+-        if (match.type == 'none') { clearInputState(cm); return false; }
++        if (match.type == 'none') {
++          // Resolve operator+motion after an ambiguous prefix (e.g. `d` waited, then `w` → `dw`).
++          if (mainKey.length > 1) {
++            for (var split = mainKey.length - 1; split >= 1; split--) {
++              var prefix = mainKey.slice(0, split);
++              var rest = mainKey.slice(split);
++              var prefixMatch = commandDispatcher.matchCommand(prefix, defaultKeymap, vim.inputState, context, true);
++              if (prefixMatch.type == 'full' && prefixMatch.command) {
++                if (lastAmbiguousKeyTimer) { window.clearTimeout(lastAmbiguousKeyTimer); lastAmbiguousKeyTimer = null; }
++                vim.inputState.keyBuffer.length = 0;
++                commandDispatcher.processCommand(cm, vim, prefixMatch.command);
++                // Re-feed the remainder as a fresh key sequence.
++                for (var ri = 0; ri < rest.length; ri++) {
++                  vimApi.handleKey(cm, rest.charAt(ri), 'mapping');
++                }
++                return true;
++              }
++            }
++          }
++          if (lastAmbiguousKeyTimer) { window.clearTimeout(lastAmbiguousKeyTimer); lastAmbiguousKeyTimer = null; }
++          clearInputState(cm); return false;
++        }
+         else if (match.type == 'partial') {
+           if (match.expectLiteralNext) vim.expectLiteralNext = true;
++          if (match.ambiguousFull) {
++            if (lastAmbiguousKeyTimer) window.clearTimeout(lastAmbiguousKeyTimer);
++            lastAmbiguousKeys = mainKey;
++            var pending = match.ambiguousFull;
++            lastAmbiguousKeyTimer = window.setTimeout(function() {
++              lastAmbiguousKeyTimer = null;
++              var buf = vim.inputState.keyBuffer.join('');
++              var parts = /^(\d*)(.*)$/.exec(buf);
++              if (!cm.state.vim || !parts || parts[2] !== lastAmbiguousKeys) return;
++              vim.inputState.keyBuffer.length = 0;
++              if (parts[1] && parts[1] != '0') vim.inputState.pushRepeatDigit(parts[1]);
++              cm.operation(function() {
++                if (cm.curOp) cm.curOp.isVimOp = true;
++                commandDispatcher.processCommand(cm, vim, pending);
++              });
++            }, getOption('mappingTimeout'));
++          } else if (lastAmbiguousKeyTimer) {
++            window.clearTimeout(lastAmbiguousKeyTimer);
++            lastAmbiguousKeyTimer = null;
++          }
+           return true;
+         }
+         else if (match.type == 'clear') { clearInputState(cm); return true; }
+         vim.expectLiteralNext = false;
++        if (lastAmbiguousKeyTimer) { window.clearTimeout(lastAmbiguousKeyTimer); lastAmbiguousKeyTimer = null; }
+ 
+         vim.inputState.keyBuffer.length = 0;
+         keysMatcher = /^(\d*)(.*)$/.exec(keys);
+@@ -1596,9 +1640,21 @@
+      * @param {InputStateInterface} inputState
+      * @param {string} context
+      */
+-    matchCommand: function(keys, keyMap, inputState, context) {
++    matchCommand: function(keys, keyMap, inputState, context, forceFull) {
+       var matches = commandMatches(keys, keyMap, context, inputState);
+-      var bestMatch = matches.full[0];
++      // Prefer explicit maps over <character> wildcards when a longer map is still possible
++      // (e.g. vimtex `tsd` vs motion `t` + character `s`).
++      var explicitFull = [];
++      var wildcardFull = [];
++      for (var fi = 0; fi < matches.full.length; fi++) {
++        var fc = matches.full[fi];
++        if (fc.keys.indexOf('<character>') >= 0 || fc.keys.indexOf('<register>') >= 0) wildcardFull.push(fc);
++        else explicitFull.push(fc);
++      }
++      if (!forceFull && matches.partial.length && wildcardFull.length && !explicitFull.length) {
++        return { type: 'partial', expectLiteralNext: false };
++      }
++      var bestMatch = explicitFull[0] || wildcardFull[0];
+       if (!bestMatch) {
+         if (matches.partial.length) {
+           return {
+@@ -1608,6 +1664,17 @@
+         }
+         return {type: 'none'};
+       }
++      // Ambiguous short command vs longer map (e.g. `d` vs vimtex `dsc`/`dsd`).
++      if (!forceFull && explicitFull.length && matches.partial.length) {
++        var maxPartial = 0;
++        for (var pi = 0; pi < matches.partial.length; pi++) {
++          var pk = matches.partial[pi].keys.replace(/<(character|register)>/g, '');
++          if (pk.length > maxPartial) maxPartial = pk.length;
++        }
++        if (maxPartial > keys.length) {
++          return { type: 'partial', expectLiteralNext: false, ambiguousFull: bestMatch };
++        }
++      }
+       if (bestMatch.keys.slice(-11) == '<character>' || bestMatch.keys.slice(-10) == '<register>') {
+         var character = lastChar(keys);
+         if (!character || character.length > 1) return {type: 'clear'};
+@@ -3958,6 +4025,13 @@
      if (moveHead !== false) {
        cm.setCursor(clipCursorToContent(cm, vim.sel.head));
      }
@@ -16,3 +124,12 @@ index 3cafa6bcf0c99f2ae25a5da8936d3f29445f2d6d..f5f23aa1e7d3a650ca6cb672a3a7ba94
      updateLastSelection(cm, vim);
      vim.visualMode = false;
      vim.visualLine = false;
+@@ -6757,6 +6831,8 @@
+   // The timeout in milliseconds for the two-character ESC keymap should be
+   // adjusted according to your typing speed to prevent false positives.
+   defineOption('insertModeEscKeysTimeout', 200, 'number');
++  // Ambiguous operator prefixes vs longer maps (vimtex dsc/csd/tsd). Vim default timeoutlen is 1000.
++  defineOption('mappingTimeout', 400, 'number');
+ 
+ 
+   /**

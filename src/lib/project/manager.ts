@@ -32,6 +32,8 @@ import {
 import { addToast } from '../stores/app';
 import { initFs as gitInitFs, cloneRepo, readAllFilesFromGit, checkAndLoadGit, syncFilesToGit } from '../git/load-engine';
 import { downloadGithubSubfolderAsMaps, extractSubfolderFromUnzipped, parseGithubRepoUrl } from '../git/github-zip';
+import { isSwuthesisExampleBundlePath, isSwuthesisGithubUrl } from '../constants/swuthesis-repo';
+import { pickDefaultTexEntry } from './entry-tex';
 import { gitCorsProxy } from '../git/store';
 import { locale } from '../i18n/locale';
 import { editorUi, expandEditorTemplate } from '../i18n/editor-ui';
@@ -95,6 +97,11 @@ export type CloneProjectOptions = {
   onlySubpath?: string;
   /** Git branch or tag for `git clone`, or for GitHub zip when `onlySubpath` is set. Leave empty for default. */
   ref?: string;
+  /**
+   * SWUThesis `examples/` is not a document. Also fetch the class, bibliography style,
+   * cover figures, listing sources, and the main `.tex` files so the sample can compile.
+   */
+  swuthesisExampleBundle?: boolean;
 };
 
 async function finalizeProjectFromGitImport(
@@ -113,7 +120,9 @@ async function finalizeProjectFromGitImport(
     const fileHandle = await currentDir.getFileHandle(fileName, { create: true });
     const writable = await fileHandle.createWritable();
     if (content instanceof Uint8Array) {
-      await writable.write(content.subarray());
+      const bytes = new Uint8Array(content.byteLength);
+      bytes.set(content);
+      await writable.write(bytes);
     } else {
       await writable.write(content);
     }
@@ -127,15 +136,13 @@ async function finalizeProjectFromGitImport(
 
   await checkAndLoadGit();
 
-  const texPaths = collectTexPaths(tree);
-  if (texPaths.length === 1) {
-    entryPoint.set(texPaths[0]);
-    const entry = findFileInTree(tree, texPaths[0].split('/').pop()!);
+  const picked = pickDefaultTexEntry(collectTexPaths(tree));
+  if (picked) {
+    entryPoint.set(picked);
+    const entry = findFileByPath(tree, picked);
     if (entry?.handle) {
       await handleOpenFileFromTree(entry.handle, entry.path);
     }
-  } else if (texPaths.length > 1) {
-    entryPoint.set(texPaths[0]);
   }
 
   addToast(successMessage, 'success', 2500);
@@ -148,6 +155,7 @@ export async function cloneProject(url: string, name: string, options?: ClonePro
 
   const onlySubpath = options?.onlySubpath?.replace(/^\/+|\/+$/g, '');
   const ref = options?.ref?.trim().replace(/^refs\/heads\//i, '') || undefined;
+  const swuthesisExampleBundle = Boolean(options?.swuthesisExampleBundle && isSwuthesisGithubUrl(url));
   if (onlySubpath && !parseGithubRepoUrl(url)) {
     addToast('Folder-only download works for github.com repository URLs.', 'error');
     return;
@@ -156,7 +164,9 @@ export async function cloneProject(url: string, name: string, options?: ClonePro
   const dirHandle = await (window as any).showDirectoryPicker({ mode: 'readwrite' });
   const projectDir = await dirHandle.getDirectoryHandle(name, { create: true });
 
-  if (onlySubpath) {
+  if (swuthesisExampleBundle) {
+    addToast('Downloading compilable SWUThesis example…', 'info', 4000);
+  } else if (onlySubpath) {
     addToast(`Downloading ${onlySubpath}/ from GitHub…`, 'info', 4000);
   } else {
     addToast('Cloning repository...', 'info', 3000);
@@ -166,8 +176,16 @@ export async function cloneProject(url: string, name: string, options?: ClonePro
 
   if (onlySubpath) {
     const gh = parseGithubRepoUrl(url)!;
-    const { textFiles } = await downloadGithubSubfolderAsMaps(gh, onlySubpath, get(gitCorsProxy), ref);
-    await syncFilesToGit(textFiles);
+    const { textFiles, binaryFiles } = await downloadGithubSubfolderAsMaps(
+      gh,
+      onlySubpath,
+      get(gitCorsProxy),
+      ref,
+      swuthesisExampleBundle ? isSwuthesisExampleBundlePath : undefined
+    );
+    const merged = new Map<string, string | Uint8Array>(textFiles);
+    for (const [path, bytes] of binaryFiles) merged.set(path, bytes);
+    await syncFilesToGit(merged);
   } else {
     await cloneRepo(url, ref);
   }
@@ -175,7 +193,11 @@ export async function cloneProject(url: string, name: string, options?: ClonePro
   await finalizeProjectFromGitImport(
     projectDir,
     name,
-    onlySubpath ? `Downloaded ${onlySubpath}/ into ${name}` : `Cloned: ${name}`
+    swuthesisExampleBundle
+      ? `Downloaded compilable SWUThesis example into ${name}`
+      : onlySubpath
+        ? `Downloaded ${onlySubpath}/ into ${name}`
+        : `Cloned: ${name}`
   );
 }
 
@@ -247,16 +269,15 @@ export async function handleOpenDirectory() {
       addToast(`Opened project: ${result.name}`, 'success', 2000);
 
       const texPaths = collectTexPaths(result.tree);
-      if (texPaths.length === 1) {
-        entryPoint.set(texPaths[0]);
-        const entry = findFileInTree(result.tree, texPaths[0].split('/').pop()!);
-        if (entry?.handle) {
-          await handleOpenFileFromTree(entry.handle, entry.path);
+      const picked = pickDefaultTexEntry(texPaths);
+      if (picked) {
+        entryPoint.set(picked);
+        if (texPaths.length === 1) {
+          const entry = findFileByPath(result.tree, picked);
+          if (entry?.handle) {
+            await handleOpenFileFromTree(entry.handle, entry.path);
+          }
         }
-      } else if (texPaths.length > 1) {
-        // Do not block project opening with a modal.
-        // Keep a fallback entry point; actual compile target is resolved from active tab.
-        entryPoint.set(texPaths[0]);
       }
     }
   } catch (e: any) {
@@ -559,17 +580,6 @@ function findFileByPath(tree: TreeEntry[], path: string): TreeEntry | null {
     if (entry.type === 'file' && entry.path === path) return entry;
     if (entry.type === 'directory') {
       const found = findFileByPath(entry.children, path);
-      if (found) return found;
-    }
-  }
-  return null;
-}
-
-function findFileInTree(tree: TreeEntry[], name: string): TreeEntry | null {
-  for (const entry of tree) {
-    if (entry.type === 'file' && entry.name === name) return entry;
-    if (entry.type === 'directory') {
-      const found = findFileInTree(entry.children, name);
       if (found) return found;
     }
   }

@@ -16,7 +16,7 @@ The tabbed **sidebar** parses project `.tex` / `.bib` for:
 - **References** — citation keys, `\label` targets, and numbered equations
 - In-editor completion for `\cite{…}` / `\cites{…}` / `\ref{…}` / `\eqref{…}` (cite detail from `.bib` author/title)
 
-Pair expansion, snippet fields (**Ctrl+J/K**), VimTeX insert maps, and optional Vim mode are described in [Editor completion](editor-completion.md). Implementation: `src/lib/editor/setup.ts`, `autocomplete.ts`, `vimtex-imaps.ts`, `key-conflicts.ts`; citation command names live in `src/lib/tex/cite-commands.ts`.
+Pair expansion, snippet fields (**Ctrl+J/K**), VimTeX insert maps, `ds*`/`cs*`/`ts*` surround, and optional Vim mode are described in [Editor completion](editor-completion.md). Implementation: `src/lib/editor/setup.ts`, `autocomplete.ts`, `vimtex-imaps.ts`, `vimtex-surround.ts`, `key-conflicts.ts`; citation command names live in `src/lib/tex/cite-commands.ts`.
 
 **Navigation and diagnostics (client-side):**
 

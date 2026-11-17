@@ -46,6 +46,7 @@
   import type { Snippet as SnippetDef } from '$lib/snippets/index';
   import type { CompileEngine } from '$lib/compiler/busytex-bibtex';
   import { resolveCompileMainFile, type CompileMainMode } from '$lib/compiler/compile-main';
+  import { compilableMainForSwuthesisSetup } from '$lib/project/entry-tex';
   import { compileRootDirOf, sliceProjectToCompileRoot } from '$lib/compiler/compile-root';
   import { yCollab } from 'y-codemirror.next';
   import { collabActive, collabPanelOpen, collabPeers, collabConnected, collabRoom, pendingJoin, collabUserName } from '$lib/collab/store';
@@ -76,7 +77,8 @@
   import { TEXBRAIN_GITHUB_CLONE_URL } from '$lib/constants/texbrain-repo';
   import {
     SWUTHESIS_DEFAULT_BRANCH,
-    SWUTHESIS_GITHUB_CLONE_URL
+    SWUTHESIS_GITHUB_CLONE_URL,
+    isSwuthesisGithubUrl
   } from '$lib/constants/swuthesis-repo';
   import {
     TEXBRAIN_ELEGANTBOOK_DEFAULT_PROJECT_NAME,
@@ -127,16 +129,22 @@
   let lastCompileMainFile = '';
   let lastCompileTexPaths: string[] = [];
 
+  /**
+   * PDF → TeX 只在「这次 PDF 对应的文档」里匹配：
+   * 编译主文件由「入口文件 / 当前标签页」决定，逆搜索也只回到那棵文件树。
+   */
   function texPathsForSynctexMatch(): string[] {
     const set = new Set<string>();
     const add = (p: string | undefined) => {
       const n = (p || '').trim().replace(/\\/g, '/');
       if (n && /\.(tex|ltx)$/i.test(n)) set.add(n);
     };
-    for (const p of getProjectTexPaths()) add(p);
     for (const p of lastCompileTexPaths) add(p);
     add(lastCompileMainFile);
     add(currentCompileTarget);
+    if (set.size) return [...set];
+    // 尚未成功编译过时，才退回整个工程
+    for (const p of getProjectTexPaths()) add(p);
     for (const t of get(files)) {
       if (/\.(tex|ltx)$/i.test(t.name)) add(t.path || t.name);
     }
@@ -613,13 +621,25 @@
         projectFiles.set(activePathKey, af.content);
       }
 
-      const mainFile = resolveCompileMainFile(
+      let mainFile = resolveCompileMainFile(
         compileMainMode,
         get(entryPoint),
         af.path,
         af.name,
         projectFiles
       );
+      const setupRedirect = compilableMainForSwuthesisSetup(mainFile, projectFiles);
+      if (setupRedirect && setupRedirect !== mainFile) {
+        addToast(
+          expandEditorTemplate(uiMsg().toastSwuthesisSetupRedirect, {
+            file: mainFile,
+            main: setupRedirect
+          }),
+          'info',
+          7000
+        );
+        mainFile = setupRedirect;
+      }
       compileSteps = [
         `[collect] files=${projectFiles.size}, binary=${binaryFiles.size}`,
         `[target] ${mainFile}`,
@@ -628,14 +648,20 @@
       currentCompileTarget = mainFile;
       lastCompileMainFile = mainFile;
       lastCompileRootDir = compileRootDirOf(mainFile);
+      // 只记录本次主文件（入口 / 当前标签）树下的 .tex，不要混入工程里其它文档
       const slicedForSynctex = sliceProjectToCompileRoot(mainFile, projectFiles, binaryFiles);
-      lastCompileTexPaths = [...slicedForSynctex.files.keys()].filter((p) =>
-        /\.(tex|ltx)$/i.test(p)
-      );
-      for (const p of projectFiles.keys()) {
-        if (/\.(tex|ltx)$/i.test(p)) lastCompileTexPaths.push(p);
-      }
-      lastCompileTexPaths = [...new Set(lastCompileTexPaths.map((p) => p.replace(/\\/g, '/')))];
+      const rootPrefix = lastCompileRootDir ? `${lastCompileRootDir}/` : '';
+      lastCompileTexPaths = [
+        ...new Set(
+          [...slicedForSynctex.files.keys()]
+            .filter((p) => /\.(tex|ltx)$/i.test(p))
+            .map((p) => {
+              const rel = p.replace(/\\/g, '/').replace(/^\/+/, '');
+              return rootPrefix ? `${rootPrefix}${rel}` : rel;
+            })
+        )
+      ];
+      if (mainFile) lastCompileTexPaths = [...new Set([...lastCompileTexPaths, mainFile.replace(/\\/g, '/')])];
       compileLog.set([`[${ts()}] compiling ${mainFile}...`]);
 
       const [latexMod, busytexMod] = await Promise.all([
@@ -1007,23 +1033,14 @@
       addToast(uiMsg().toastSynctexNoMatch, 'info', 2000);
       return;
     }
+    // 主文件 = 上次编译时按「入口文件 / 当前标签页」选中的那份；PDF 对应该文档
+    const compileMain = lastCompileMainFile || currentCompileTarget;
     const pathPool = texPathsForSynctexMatch();
-    const synctexKeys = synctexModel?.blockNumberLine
-      ? Object.keys(synctexModel.blockNumberLine)
-      : [];
     let openPath = resolveSynctexProjectPath(inv.synctexPath, pathPool, {
       compileRootDir: lastCompileRootDir,
-      compileMainFile: lastCompileMainFile || currentCompileTarget
+      compileMainFile: compileMain
     });
-    if (!openPath) {
-      for (const key of synctexKeys) {
-        openPath = resolveSynctexProjectPath(key, pathPool, {
-          compileRootDir: lastCompileRootDir,
-          compileMainFile: lastCompileMainFile || currentCompileTarget
-        });
-        if (openPath) break;
-      }
-    }
+    if (!openPath && compileMain) openPath = compileMain;
     if (!openPath) {
       addToast(uiMsg().toastSynctexNoTabMatch, 'info', 2800);
       return;
@@ -1657,7 +1674,8 @@
       const ref = cloneBranch.trim();
       await cloneProject(url, name, {
         onlySubpath: cloneExamplesOnly ? 'examples' : undefined,
-        ref: ref || undefined
+        ref: ref || undefined,
+        swuthesisExampleBundle: cloneExamplesOnly && isSwuthesisGithubUrl(url)
       });
       showCloneForm = false;
       cloneUrl = '';
@@ -2253,7 +2271,7 @@
                   </div>
                   <label class="clone-checkbox-row">
                     <input type="checkbox" bind:checked={cloneExamplesOnly} />
-                    <span>{E.cloneExamplesOnly}</span>
+                    <span>{isSwuthesisGithubUrl(cloneUrl) ? E.cloneExamplesOnlySwuthesis : E.cloneExamplesOnly}</span>
                   </label>
                   <div class="clone-actions">
                     <button class="welcome-btn primary" on:click={handleClone} disabled={cloning || !cloneUrl.trim() || !cloneName.trim()}>
@@ -2267,7 +2285,7 @@
                     </button>
                     <button class="welcome-btn secondary" on:click={handleCancelClone} disabled={cloning}>{E.back}</button>
                   </div>
-                  <p class="clone-hint">{E.cloneHint}</p>
+                  <p class="clone-hint">{isSwuthesisGithubUrl(cloneUrl) && cloneExamplesOnly ? E.cloneHintSwuthesisExample : E.cloneHint}</p>
                 </div>
               {:else}
                 <div class="welcome-icon"><Logo size={44} /></div>

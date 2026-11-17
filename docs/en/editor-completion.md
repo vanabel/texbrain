@@ -85,3 +85,26 @@ Editing commands that write through this editor:
 - **`:w`** writes the current buffer to the open file, the same path as the toolbar Save button.
 - **`=`** / **`V=`** reindents from environment nesting. The body of `document` stays at column 0; contents of verbatim-like environments are left as typed, and only the closing `\end` lines up with `\begin`. **`>>`** / **`<<`** still shift by one indent level.
 - **`gc`** / **`gcc`** toggle a `%` line comment.
+
+Surround maps aligned with [VimTeX](https://github.com/lervag/vimtex) (normal mode; after `d`/`c`/`t` the editor waits ~400ms before treating them as plain operators if you keep typing):
+
+| Keys | Action |
+| --- | --- |
+| **`dsd`** / **`csd`** | Delete / change surrounding math delimiters (`( )`, `[ ]`, `\left...\right`, …); `csd` opens a prompt |
+| **`dsc`** / **`csc`** | Delete / change surrounding command (e.g. unwrap `\textbf{…}` or rename it) |
+| **`dse`** / **`cse`** | Delete / change surrounding environment |
+| **`ds$`** / **`cs$`** | Delete / change surrounding math (`$`, `$$`, `\(`, `\[`, math environments) |
+| **`tsd`** / **`tsD`** | Toggle delimiters with `\left...\right` (and reverse) |
+| **`tsc`** / **`tss`** | Toggle a trailing `*` on a command / environment name |
+| **`ts$`** | Toggle between `$…$` and `\[…\]` |
+
+Text objects and motions (combine with `v` / `d` / `c` / `y`, e.g. **`vie`**, **`dae`**):
+
+| Keys | Action |
+| --- | --- |
+| **`]]`** / **`[[`** | Normal: next / previous section; insert-mode **`]]`**: insert the matching close (`\end{…}`, `)`, `}`, …) |
+| **`][`** / **`[]`** | Line before next section / end of previous section |
+| **`ae`** / **`ie`** | Around / inside environment (`vae` / `vie`) |
+| **`ab`** / **`ib`** | Around / inside delimiters including `\left(...\right)` (`vab` / `vib`) |
+| **`aB`** / **`iB`** | Around / inside `{…}` |
+| **`ad`** / **`id`** | VimTeX-compatible math delimiter text objects |

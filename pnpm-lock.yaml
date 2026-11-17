@@ -5,7 +5,7 @@ settings:
   excludeLinksFromLockfile: false
 
 patchedDependencies:
-  '@replit/codemirror-vim-core@0.1.0': f13e4456dcfb187aa03479b2f6c7022b028874532e3bad151d5620de7d2456e5
+  '@replit/codemirror-vim-core@0.1.0': c236ef0d33e51ca923449782954b763ff2736af2cfff9f4893a4817d0574468a
 
 importers:
 
@@ -2426,7 +2426,7 @@ snapshots:
 
   '@polka/url@1.0.0-next.29': {}
 
-  '@replit/codemirror-vim-core@0.1.0(patch_hash=f13e4456dcfb187aa03479b2f6c7022b028874532e3bad151d5620de7d2456e5)': {}
+  '@replit/codemirror-vim-core@0.1.0(patch_hash=c236ef0d33e51ca923449782954b763ff2736af2cfff9f4893a4817d0574468a)': {}
 
   '@replit/codemirror-vim@6.4.0(@codemirror/commands@6.10.3)(@codemirror/language@6.12.3)(@codemirror/search@6.6.0)(@codemirror/state@6.6.0)(@codemirror/view@6.41.0)':
     dependencies:
@@ -2435,7 +2435,7 @@ snapshots:
       '@codemirror/search': 6.6.0
       '@codemirror/state': 6.6.0
       '@codemirror/view': 6.41.0
-      '@replit/codemirror-vim-core': 0.1.0(patch_hash=f13e4456dcfb187aa03479b2f6c7022b028874532e3bad151d5620de7d2456e5)
+      '@replit/codemirror-vim-core': 0.1.0(patch_hash=c236ef0d33e51ca923449782954b763ff2736af2cfff9f4893a4817d0574468a)
 
   '@rollup/plugin-inject@5.0.5(rollup@4.60.1)':
     dependencies:

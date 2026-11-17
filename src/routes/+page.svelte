@@ -534,8 +534,8 @@
     min-height: 0;
     display: flex;
     flex-direction: column;
-    justify-content: flex-end;
-    padding: 16px 28px 18px;
+    justify-content: flex-start;
+    padding: 3em 28px 18px;
     overflow: hidden;
     animation: rise-in 0.6s 0.1s ease-out both;
   }

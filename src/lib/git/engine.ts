@@ -50,7 +50,9 @@ async function ensureDir(path: string) {
   }
 }
 
-export async function syncFilesToGit(projectFiles: Map<string, string>) {
+export async function syncFilesToGit(
+  projectFiles: Map<string, string> | Map<string, string | Uint8Array>
+) {
   const pfs = getFs().promises;
   await ensureDir(DIR);
 
@@ -67,7 +69,12 @@ export async function syncFilesToGit(projectFiles: Map<string, string>) {
     const fullPath = DIR + '/' + path;
     const dir = fullPath.substring(0, fullPath.lastIndexOf('/'));
     if (dir && dir !== DIR) await ensureDir(dir);
-    await pfs.writeFile(fullPath, content, 'utf8');
+    if (content instanceof Uint8Array) {
+      // Omit encoding: lightning-fs only utf8-encodes string data. `{}` is rejected by the Node typings.
+      await pfs.writeFile(fullPath, content);
+    } else {
+      await pfs.writeFile(fullPath, content, 'utf8');
+    }
   }
 }
 

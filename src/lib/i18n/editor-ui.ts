@@ -190,10 +190,12 @@ export type EditorUi = {
   cloneBranchPlaceholder: string;
   labelProjectName: string;
   cloneExamplesOnly: string;
+  cloneExamplesOnlySwuthesis: string;
   cloning: string;
   chooseLocationClone: string;
   back: string;
   cloneHint: string;
+  cloneHintSwuthesisExample: string;
   promptFolderName: string;
 
   // Toasts & errors
@@ -220,6 +222,8 @@ export type EditorUi = {
   toastCollabJoined: string;
   toastCloneCors: string;
   toastCloneFailed: string;
+  /** Use {file} {main} */
+  toastSwuthesisSetupRedirect: string;
   toastCopyLogSuccess: string;
   toastCopyLogFailed: string;
 
@@ -471,11 +475,15 @@ export const editorUi: Record<AppLocale, EditorUi> = {
     cloneBranchPlaceholder: 'e.g. main, online-texbrain — leave empty for default',
     labelProjectName: 'Project Name',
     cloneExamplesOnly: 'Only download examples/ (GitHub zip, smaller — no git history)',
+    cloneExamplesOnlySwuthesis:
+      'Download a compilable example only (main documents, class, cover figures, and codes — no manual PDF or .dtx)',
     cloning: 'Cloning...',
     chooseLocationClone: 'Choose Location & Clone',
     back: 'Back',
     cloneHint:
       "You'll pick a folder where the project will be saved. Full git clone uses the CORS proxy in Git > Remote; set Branch to clone a non-default branch. examples/-only downloads GitHub's zip for that branch via the same proxy.",
+    cloneHintSwuthesisExample:
+      'examples/swusetup-*.tex are setup snippets and cannot be compiled alone. This option also downloads the main documents, swuthesis.cls, gb7714-2025, figures/, and codes/, then opens swuthesis-main.tex.',
     promptFolderName: 'Project folder name:',
 
     toastExportNoFile: 'Export: no active file',
@@ -497,6 +505,8 @@ export const editorUi: Record<AppLocale, EditorUi> = {
     toastCloneCors:
       'Network/CORS blocked. On localhost use pnpm dev or pnpm preview (zip uses a built-in proxy). On a static host, set Git → Remote CORS proxy to https://cors.isomorphic-git.org or use full git clone.',
     toastCloneFailed: 'Clone failed: {msg}',
+    toastSwuthesisSetupRedirect:
+      '{file} is a setup snippet, not a standalone document. Compiling {main} instead.',
     toastCopyLogSuccess: 'Compilation log copied',
     toastCopyLogFailed: 'Copy failed: {msg}',
 
@@ -742,11 +752,15 @@ export const editorUi: Record<AppLocale, EditorUi> = {
     cloneBranchPlaceholder: '如 main、online-texbrain — 留空则使用默认分支',
     labelProjectName: '工程名称',
     cloneExamplesOnly: '仅下载 examples/（GitHub zip，体积更小，无 git 历史）',
+    cloneExamplesOnlySwuthesis:
+      '仅下载可编译示例（主文档、类文件、封面图与代码；不含手册 PDF 与 dtx）',
     cloning: '克隆中…',
     chooseLocationClone: '选择位置并克隆',
     back: '返回',
     cloneHint:
       '请选择保存工程的文件夹。完整 git 克隆使用 Git → 远程 中的 CORS 代理；填写「分支」可克隆非默认分支。仅下载 examples/ 时，会按所选分支下载对应 GitHub zip。',
+    cloneHintSwuthesisExample:
+      'examples/swusetup-*.tex 只是封面信息片段，不能单独编译。勾选后会一并下载主文档、swuthesis.cls、gb7714-2025、figures/ 与 codes/，并打开 swuthesis-main.tex。',
     promptFolderName: '工程文件夹名称：',
 
     toastExportNoFile: '导出失败：没有活动文件',
@@ -768,6 +782,7 @@ export const editorUi: Record<AppLocale, EditorUi> = {
     toastCloneCors:
       '网络/CORS 被拦截。本地请使用 pnpm dev 或 pnpm preview（zip 走内置代理）。静态部署请在 Git → 远程 设置 CORS 代理为 https://cors.isomorphic-git.org 或使用完整 git 克隆。',
     toastCloneFailed: '克隆失败：{msg}',
+    toastSwuthesisSetupRedirect: '{file} 只是配置片段，不能单独编译。已改为编译 {main}。',
     toastCopyLogSuccess: '已复制编译日志',
     toastCopyLogFailed: '复制失败：{msg}',
 
