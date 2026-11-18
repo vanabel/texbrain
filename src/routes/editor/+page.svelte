@@ -2476,13 +2476,15 @@
   .preview-tab.active { color: var(--text-primary); background: var(--bg-hover); }
   .preview-content { flex: 1; overflow: hidden; display: flex; }
 
-  .log-content { flex: 1; overflow-y: auto; padding: 8px; font-family: var(--font-editor); font-size: 11px; }
+  .log-content { flex: 1; min-height: 0; overflow-y: auto; padding: 8px; font-family: var(--font-editor); font-size: 11px; -webkit-overflow-scrolling: touch; }
   .log-structured {
     flex: 1;
     min-height: 0;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
+    width: 100%;
+    overflow-x: hidden;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
   }
   .log-section-head {
     flex-shrink: 0;
@@ -2510,12 +2512,13 @@
     color: var(--text-secondary);
   }
   .log-copy:hover { color: var(--text-primary); background: var(--bg-hover); }
-  .log-structured .error-item {
-    flex-shrink: 0;
+  /* Natural height inside .log-structured so diagnostics + raw share one scrollport. */
+  .log-structured .log-raw {
+    overflow: visible;
   }
-  .log-raw {
-    flex: 1;
-    min-height: 0;
+  .log-structured .preview-empty {
+    min-height: 120px;
+    height: auto;
   }
   .log-entry { padding: 2px 6px; color: var(--text-secondary); margin-bottom: 1px; white-space: pre-wrap; word-break: break-all; }
   .log-entry.error { color: var(--error); }
@@ -2594,9 +2597,11 @@
   }
 
   .error-item {
-    display: flex;
-    align-items: flex-start;
-    gap: 6px;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 6px;
+    row-gap: 2px;
+    align-items: start;
     padding: 6px 8px;
     margin-bottom: 2px;
     font-size: 11.5px;
@@ -2673,7 +2678,7 @@
     flex-direction: column;
   }
   .error-type-badge {
-    flex-shrink: 0;
+    grid-row: 1;
     width: 16px;
     height: 16px;
     display: flex;
@@ -2685,26 +2690,32 @@
   .err-badge { background: var(--error); color: white; }
   .warn-badge { background: var(--warning); color: #000; }
   .error-text {
-    flex: 1;
+    grid-column: 2;
     min-width: 0;
     display: flex;
     flex-direction: column;
     gap: 3px;
   }
-  .error-msg { flex: 1; min-width: 0; color: var(--text-primary); white-space: normal; word-break: break-word; }
+  .error-msg { min-width: 0; color: var(--text-primary); white-space: normal; overflow-wrap: anywhere; word-break: break-word; }
   .error-context {
     font-family: ui-monospace, monospace;
     font-size: 10.5px;
     color: var(--text-muted);
+    overflow-wrap: anywhere;
     word-break: break-word;
     white-space: pre-wrap;
   }
+  /* Below the message so long TeX Live paths cannot shrink the text column. */
   .error-line {
-    flex-shrink: 0;
+    grid-column: 2;
+    justify-self: start;
+    max-width: 100%;
     font-size: 10px;
     color: var(--text-muted);
     padding: 0 4px;
     background: var(--bg-hover);
+    overflow-wrap: anywhere;
+    word-break: break-all;
   }
   .preview-empty { display: flex; align-items: center; justify-content: center; height: 100%; color: var(--text-muted); font-size: 12px; }
 
