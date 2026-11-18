@@ -847,12 +847,22 @@
     font-size: 12px;
   }
 
-  /* mobile: stack and allow scroll — one-screen fit is for desktop */
+  /* mobile: stack and allow document scroll — one-screen fit is for desktop.
+     html/body stay overflow:hidden for the editor; unlock here so content below
+     the fold is reachable on iPhone (height:auto alone is not a scrollport). */
   @media (max-width: 900px) {
+    :global(html),
+    :global(body) {
+      height: auto;
+      min-height: 100%;
+      overflow: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+
     .landing {
       height: auto;
       min-height: 100%;
-      overflow-y: auto;
+      overflow: visible;
     }
 
     .content {
@@ -908,6 +918,7 @@
     .features {
       flex: none;
       padding: 28px 20px 36px;
+      overflow: visible;
     }
 
     .features-inner {
