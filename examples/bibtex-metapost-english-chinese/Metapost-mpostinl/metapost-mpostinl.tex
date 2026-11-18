@@ -13,7 +13,8 @@
 % \MPostForceOnlinetrue   % 强制走 TeXbrain 路径（仅 \includegraphics）
 % \MPostForceLocaltrue    % 强制走 mpostinl（须本地 -shell-escape）
 % ---------------------------------------------------------------------------
-\documentclass{ctexart}
+% fontset=fandol: portable for TeXbrain / BusyTeX / CI (avoids host-only mac/windows fonts).
+\documentclass[fontset=fandol]{ctexart}
 
 \newif\ifMPostForceOnline
 \newif\ifMPostForceLocal

@@ -1,5 +1,4 @@
 \documentclass[12pt]{report}
-\usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
 \usepackage{amsmath,amssymb}
 \usepackage{geometry}
@@ -8,6 +7,13 @@
 
 \geometry{a4paper, margin=1in}
 \onehalfspacing
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue,
+  citecolor=blue,
+  urlcolor=blue,
+  plainpages=false
+}
 
 \title{%
   \textbf{Your Thesis Title} \\[1cm]
@@ -20,13 +26,20 @@
 
 \begin{document}
 
+% Disable page anchors through front matter to avoid duplicate page.* destinations.
+\hypersetup{pageanchor=false}
 \maketitle
+\clearpage
+\pagenumbering{roman}
 
 \chapter*{Abstract}
 Your abstract goes here. This should provide a concise summary
 of the entire thesis in 200--300 words.
 
 \tableofcontents
+\clearpage
+\pagenumbering{arabic}
+\hypersetup{pageanchor=true}
 
 \chapter{Introduction}
 \label{ch:intro}

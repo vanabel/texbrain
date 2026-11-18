@@ -4,6 +4,17 @@
 \geometry{left=2.5cm,right=2.5cm,top=2.5cm,bottom=2.5cm}
 
 \usepackage{amsmath,amssymb}
+
+% biblatex before hyperref (recommended); cleveref last.
+% backend=bibtex: BusyTeX uses bibtex8; local TeX Live may warn about the fall-back backend.
+\usepackage[
+  backend=bibtex,
+  style=numeric,
+  sorting=none,
+  giveninits=true
+]{biblatex}
+\addbibresource{references.bib}
+
 \usepackage{hyperref}
 \usepackage{cleveref}
 
@@ -22,15 +33,6 @@
     \let\Cref\autoref
   }
 \fi
-
-% Test target: biblatex + backend=bibtex (bibtex8 in BusyTeX)
-\usepackage[
-  backend=bibtex,
-  style=numeric,
-  sorting=none,
-  giveninits=true
-]{biblatex}
-\addbibresource{references.bib}
 
 \title{\textbf{Chinese BibLaTeX Test}\\\large (backend=bibtex)}
 \author{TeXbrain Example}

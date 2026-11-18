@@ -7,15 +7,6 @@
 % 数学支持
 \usepackage{amsmath,amssymb}
 
-% 超链接
-\usepackage{hyperref}
-\hypersetup{
-    colorlinks=true,
-    linkcolor=blue,
-    citecolor=red,
-    urlcolor=blue
-}
-
 % ============================================
 % GB/T 7714-2015 参考文献设置（顺序编码制）
 % ============================================
@@ -24,6 +15,15 @@
 
 % 如需切换为正文引用模式（非上标）:
 % \citestyle{numbers}
+
+% hyperref after natbib/gbt7714 (recommended load order)
+\usepackage{hyperref}
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    citecolor=red,
+    urlcolor=blue
+}
 
 % 标题信息
 \title{\textbf{GB/T 7714-2015 标准参考文献示例}\\

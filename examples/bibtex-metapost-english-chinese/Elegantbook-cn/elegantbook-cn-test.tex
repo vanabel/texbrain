@@ -1,10 +1,10 @@
 % !TeX program = xelatex
 % Smoke test: ElegantBook + cn without local Adobe fonts (Fandol via ctexfont).
 % Use this in CI / when OTF files are not copied yet.
+% bibtex backend: avoids a hard dependency on biber for a no-citation smoke test.
 
-\documentclass[11pt,a4paper,cn,ctexfont]{elegantbook}
+\documentclass[11pt,a4paper,cn,ctexfont,bibtex]{elegantbook}
 
-\usepackage{hyperref}
 \usepackage{cleveref}
 
 \ifdefined\BUSYTEX

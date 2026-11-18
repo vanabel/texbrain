@@ -1,5 +1,4 @@
 \documentclass[12pt]{report}
-\usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
 \usepackage{amsmath}
 \usepackage{geometry}
@@ -7,6 +6,13 @@
 \usepackage{hyperref}
 
 \geometry{a4paper, margin=1in}
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue,
+  citecolor=blue,
+  urlcolor=blue,
+  plainpages=false
+}
 
 \title{Technical Report Title}
 \author{Your Name \\ \small Your Organization}
@@ -14,7 +20,11 @@
 
 \begin{document}
 
+% Disable page anchors through front matter to avoid duplicate page.* destinations.
+\hypersetup{pageanchor=false}
 \maketitle
+\clearpage
+\pagenumbering{roman}
 
 \begin{abstract}
   A concise summary of the report, its purpose,
@@ -22,6 +32,9 @@
 \end{abstract}
 
 \tableofcontents
+\clearpage
+\pagenumbering{arabic}
+\hypersetup{pageanchor=true}
 
 \chapter{Introduction}
 
@@ -39,7 +52,7 @@ State the objectives clearly.
 
 Describe the data or materials used.
 
-\begin{table}[h]
+\begin{table}[htbp]
   \centering
   \caption{Sample data overview}
   \begin{tabular}{lrr}
