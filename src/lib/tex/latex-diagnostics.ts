@@ -1,5 +1,6 @@
 import { CITE_ALT, REF_ALT } from './cite-commands';
 import { withoutComments, lineAtOffset } from './comments';
+import { resolveInputPath } from './resolve-input';
 
 export type LatexDiagnostic = {
   path: string;
@@ -12,6 +13,9 @@ export type LatexDiagnostic = {
 };
 
 type Occurrence = { path: string; key: string; from: number; to: number; line: number };
+type TexFile = { path: string; source: string };
+
+const INPUT_INCLUDE_RE = /\\(?:input|include)\s*\{([^}]+)\}/g;
 
 function macroKeys(path: string, source: string, expression: RegExp): Occurrence[] {
   const clean = withoutComments(source);
@@ -35,29 +39,39 @@ function macroKeys(path: string, source: string, expression: RegExp): Occurrence
   return occurrences;
 }
 
-export function latexDiagnostics(
-  files: Iterable<{ path: string; source: string }>
-): LatexDiagnostic[] {
+function hasDocumentClass(source: string): boolean {
+  return /\\documentclass\b/.test(withoutComments(source));
+}
+
+/** Files that LaTeX would see when compiling `root` (root + recursive \\input/\\include). */
+export function collectCompileClosure(
+  rootPath: string,
+  projectFiles: Map<string, string>
+): string[] {
+  if (!projectFiles.has(rootPath)) return [];
+  const visited = new Set<string>();
+  const stack = [rootPath];
+  while (stack.length > 0) {
+    const path = stack.pop()!;
+    if (visited.has(path)) continue;
+    visited.add(path);
+    const source = projectFiles.get(path);
+    if (!source) continue;
+    INPUT_INCLUDE_RE.lastIndex = 0;
+    for (const match of withoutComments(source).matchAll(INPUT_INCLUDE_RE)) {
+      const child = resolveInputPath(match[1], path, projectFiles);
+      if (child && !visited.has(child)) stack.push(child);
+    }
+  }
+  return [...visited];
+}
+
+function diagnoseUnit(files: TexFile[], bibliographyKeys: Set<string>): LatexDiagnostic[] {
   const labels: Occurrence[] = [];
   const references: Occurrence[] = [];
   const citations: Occurrence[] = [];
-  const bibliographyKeys = new Set<string>();
 
   for (const file of files) {
-    if (/\.bib$/i.test(file.path)) {
-      for (const match of withoutComments(file.source).matchAll(/@[a-z]+\s*[{(]\s*([^,\s]+)/gi)) {
-        bibliographyKeys.add(match[1]);
-      }
-      continue;
-    }
-    if (/\.bbl$/i.test(file.path)) {
-      for (const match of withoutComments(file.source).matchAll(
-        /\\bibitem(?:\[[^\]]*\])?\{([^}]+)\}/g
-      )) {
-        bibliographyKeys.add(match[1].trim());
-      }
-      continue;
-    }
     if (!/\.(tex|ltx)$/i.test(file.path)) continue;
     labels.push(...macroKeys(file.path, file.source, /\\label\s*\{([^{}]+)\}/g));
     references.push(
@@ -109,9 +123,74 @@ export function latexDiagnostics(
       ? citations
           .filter((citation) => citation.key !== '*' && !bibliographyKeys.has(citation.key))
           .map((citation) => diagnostic(citation, `Undefined citation: ${citation.key}`))
-      : []),
-  ].sort(
-    (left, right) =>
-      left.path.localeCompare(right.path) || left.from - right.from
-  );
+      : [])
+  ];
+}
+
+/**
+ * Static label/ref/cite checks.
+ * Duplicate labels and undefined refs are scoped per compile tree
+ * (`\\documentclass` root + recursive `\\input`/`\\include`), so sibling mains
+ * like `swuthesis-main.tex` and `swuthesis-graduate-main.tex` do not collide.
+ */
+export function latexDiagnostics(
+  files: Iterable<{ path: string; source: string }>
+): LatexDiagnostic[] {
+  const projectFiles = new Map<string, string>();
+  const bibliographyKeys = new Set<string>();
+
+  for (const file of files) {
+    projectFiles.set(file.path, file.source);
+    if (/\.bib$/i.test(file.path)) {
+      for (const match of withoutComments(file.source).matchAll(/@[a-z]+\s*[{(]\s*([^,\s]+)/gi)) {
+        bibliographyKeys.add(match[1]);
+      }
+      continue;
+    }
+    if (/\.bbl$/i.test(file.path)) {
+      for (const match of withoutComments(file.source).matchAll(
+        /\\bibitem(?:\[[^\]]*\])?\{([^}]+)\}/g
+      )) {
+        bibliographyKeys.add(match[1].trim());
+      }
+    }
+  }
+
+  const texPaths = [...projectFiles.keys()].filter((p) => /\.(tex|ltx)$/i.test(p));
+  const roots = texPaths
+    .filter((p) => hasDocumentClass(projectFiles.get(p) || ''))
+    .sort((a, b) => a.localeCompare(b));
+
+  const covered = new Set<string>();
+  const out: LatexDiagnostic[] = [];
+
+  for (const root of roots) {
+    const closure = collectCompileClosure(root, projectFiles);
+    for (const path of closure) covered.add(path);
+    const unit = closure
+      .map((path) => ({ path, source: projectFiles.get(path) || '' }))
+      .filter((f) => f.source.length > 0);
+    out.push(...diagnoseUnit(unit, bibliographyKeys));
+  }
+
+  // Orphan snippets (no \\documentclass, not pulled in by any main): check each file alone.
+  for (const path of texPaths) {
+    if (covered.has(path)) continue;
+    const source = projectFiles.get(path) || '';
+    if (!source) continue;
+    out.push(...diagnoseUnit([{ path, source }], bibliographyKeys));
+  }
+
+  const seen = new Set<string>();
+  return out
+    .filter((d) => {
+      const key = `${d.path}\0${d.from}\0${d.to}\0${d.message}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .sort(
+      (left, right) =>
+        left.path.localeCompare(right.path) || left.from - right.from
+    );
 }
