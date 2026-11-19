@@ -1,8 +1,8 @@
 import * as Y from 'yjs';
 import { WebrtcProvider } from 'y-webrtc';
 import { get } from 'svelte/store';
-import { collabActive, collabRoom, collabPeers, collabLinkCount, collabConnected, collabUserName } from './store';
-import type { CollabPeer, CollabUser } from './types';
+import { collabActive, collabRoom, collabPeers, collabLinkCount, collabConnected, collabUserName, collabChat } from './store';
+import type { CollabChatMessage, CollabPeer, CollabUser } from './types';
 
 const COLORS = [
   { color: '#ff6b6b', colorLight: '#ff6b6b33' },
@@ -36,6 +36,10 @@ function collabSignalingUrls(): string[] {
   return ['ws://127.0.0.1:4444'];
 }
 
+const CHAT_ARRAY = 'chat';
+const CHAT_MAX = 400;
+const CHAT_TEXT_MAX = 2000;
+
 const ROOM_PREFIX = 'tb';
 const SHARE_CODE_LEN = 5;
 const ACCESS_PIN_LEN = 6;
@@ -48,6 +52,7 @@ const COMBINED_SEP = '-';
 
 let ydoc: Y.Doc | null = null;
 let provider: WebrtcProvider | null = null;
+let chatUnobserve: (() => void) | null = null;
 let peerPollTimer: ReturnType<typeof setInterval> | null = null;
 const userColor = COLORS[Math.floor(Math.random() * COLORS.length)];
 const undoManagers = new Map<string, Y.UndoManager>();
@@ -172,6 +177,68 @@ function getUserName(): string {
     collabUserName.set(name);
   }
   return name;
+}
+
+function readChatMessages(arr: Y.Array<string>): CollabChatMessage[] {
+  const out: CollabChatMessage[] = [];
+  for (const raw of arr.toArray()) {
+    if (typeof raw !== 'string') continue;
+    try {
+      const msg = JSON.parse(raw) as Partial<CollabChatMessage>;
+      if (!msg || typeof msg.text !== 'string' || typeof msg.ts !== 'number' || typeof msg.id !== 'string') {
+        continue;
+      }
+      out.push({
+        id: msg.id,
+        name: typeof msg.name === 'string' && msg.name ? msg.name : '…',
+        color: typeof msg.color === 'string' ? msg.color : '#4ecdc4',
+        text: msg.text,
+        ts: msg.ts
+      });
+    } catch {
+      /* skip a malformed line */
+    }
+  }
+  return out;
+}
+
+function unbindChat() {
+  chatUnobserve?.();
+  chatUnobserve = null;
+}
+
+/** Mirror the room chat array into the UI store, including lines synced after join. */
+function bindChat() {
+  unbindChat();
+  if (!ydoc) {
+    collabChat.set([]);
+    return;
+  }
+  const arr = ydoc.getArray<string>(CHAT_ARRAY);
+  const push = () => collabChat.set(readChatMessages(arr));
+  arr.observe(push);
+  chatUnobserve = () => arr.unobserve(push);
+  push();
+}
+
+/** Append one line to the shared room transcript. Returns false when there is nothing to send. */
+export function sendChatMessage(text: string): boolean {
+  const trimmed = text.trim().slice(0, CHAT_TEXT_MAX);
+  if (!trimmed || !ydoc) return false;
+  const arr = ydoc.getArray<string>(CHAT_ARRAY);
+  const msg: CollabChatMessage = {
+    id: `${provider?.awareness.clientID ?? 0}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+    name: getUserName(),
+    color: userColor.color,
+    text: trimmed,
+    ts: Date.now()
+  };
+  ydoc.transact(() => {
+    const overflow = arr.length - CHAT_MAX + 1;
+    if (overflow > 0) arr.delete(0, overflow);
+    arr.push([JSON.stringify(msg)]);
+  });
+  return true;
 }
 
 function randomToken(length: number): string {
@@ -365,6 +432,7 @@ export function createRoom(
 
   setupPeerListeners();
   announceLocalUser();
+  bindChat();
 
   collabActive.set(true);
   collabConnected.set(true);
@@ -409,6 +477,7 @@ export function joinRoom(shareCodeOrCombined: string, accessPin: string | null):
 
     setupPeerListeners();
     announceLocalUser();
+    bindChat();
 
     collabActive.set(true);
     collabRoom.set({
@@ -736,6 +805,7 @@ export function leaveRoom() {
     provider.destroy();
     provider = null;
   }
+  unbindChat();
   if (ydoc) {
     ydoc.destroy();
     ydoc = null;
@@ -748,4 +818,5 @@ export function leaveRoom() {
   collabRoom.set(null);
   collabPeers.set([]);
   collabLinkCount.set(0);
+  collabChat.set([]);
 }

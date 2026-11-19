@@ -115,6 +115,7 @@ For **synchronous** editing only. Under the hood: **Yjs + WebRTC** (peer-to-peer
 | --- | --- | --- |
 | **Source (`.tex` / `.bib`, …)** | **Yes** | Edits sync to everyone’s editor almost immediately (CRDT; concurrent edits OK) |
 | **Cursors / current file** | **Yes** | Peer list shows names and open files |
+| **Chat** | **Yes** | Panel messages sync inside the room; late joiners see the transcript so far. It is cleared when the room ends — copy it from the panel to keep it |
 | **PDF preview** | **Not on every keystroke** | Someone must **Compile**. Prefer the **host**; the result is shared via the room. If the host is offline/times out, the guest may compile locally |
 | **Disk / GitHub** | **No** | Room state lives in browser memory (Yjs). Closing the tab or leaving ends it. Persist with Flow A Pull / Commit / Push |
 

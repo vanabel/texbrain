@@ -10,6 +10,16 @@ export interface CollabPeer {
   currentFile: string | null;
 }
 
+/** One chat line stored in the room document. Gone when the room ends. */
+export interface CollabChatMessage {
+  id: string;
+  name: string;
+  color: string;
+  text: string;
+  /** Epoch milliseconds. */
+  ts: number;
+}
+
 export interface CollabRoomInfo {
   /** Signaling room name (`tb` + shareCode). */
   id: string;

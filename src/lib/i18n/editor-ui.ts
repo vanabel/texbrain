@@ -274,6 +274,14 @@ export type EditorUi = {
   /** Shown when WebRTC links exist but awareness names have not arrived yet. */
   peersLinkedSyncing: string;
   leaveSession: string;
+  chatTitle: string;
+  chatEmpty: string;
+  chatPlaceholder: string;
+  chatSend: string;
+  chatCopy: string;
+  chatCopied: string;
+  chatCopyFailed: string;
+  chatSessionOnly: string;
   startSession: string;
   starting: string;
   startCollab: string;
@@ -555,6 +563,14 @@ export const editorUi: Record<AppLocale, EditorUi> = {
     peersLinkedSyncing:
       'Linked to {n} peer(s). Source can sync even if names are still catching up.',
     leaveSession: 'Leave Session',
+    chatTitle: 'Chat',
+    chatEmpty: 'No messages yet. Lines sent here sync to everyone in this session, including people who join later.',
+    chatPlaceholder: 'Message… (Enter to send, Shift+Enter for a new line)',
+    chatSend: 'Send',
+    chatCopy: 'Copy',
+    chatCopied: 'Chat transcript copied',
+    chatCopyFailed: 'Could not copy the transcript',
+    chatSessionOnly: 'Kept for this session only. Copy it if you want to keep it after everyone leaves.',
     startSession: 'Start a Session',
     starting: 'Starting...',
     startCollab: 'Start Collaboration',
@@ -830,6 +846,14 @@ export const editorUi: Record<AppLocale, EditorUi> = {
     waitingPeers: '等待加入…（尚未与对方建立连接，请核对识别码/验证码或网络）',
     peersLinkedSyncing: '已与 {n} 端连通。名称可能稍晚出现，源码一般已可实时共编。',
     leaveSession: '离开会话',
+    chatTitle: '聊天',
+    chatEmpty: '还没有消息。这里的发言会同步给本次会话中的所有人，后加入的人也能看到已有记录。',
+    chatPlaceholder: '输入消息…（Enter 发送，Shift+Enter 换行）',
+    chatSend: '发送',
+    chatCopy: '复制记录',
+    chatCopied: '已复制聊天记录',
+    chatCopyFailed: '复制聊天记录失败',
+    chatSessionOnly: '只保留在本次会话中。若要在大家离开后还看得到，请先复制。',
     startSession: '开始会话',
     starting: '正在开始…',
     startCollab: '开始协作',

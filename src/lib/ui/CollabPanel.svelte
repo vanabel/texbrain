@@ -9,9 +9,10 @@
     collabConnected,
     collabPanelOpen,
     collabUserName,
+    collabChat,
     pendingJoin
   } from '$lib/collab/store';
-  import { updateUserName, leaveRoom, parseJoinCredentials, buildJoinUrl } from '$lib/collab/provider';
+  import { updateUserName, leaveRoom, parseJoinCredentials, buildJoinUrl, sendChatMessage } from '$lib/collab/provider';
   import { addToast } from '$lib/stores/app';
   import { locale } from '$lib/i18n/locale';
   import { editorUi, expandEditorTemplate } from '$lib/i18n/editor-ui';
@@ -28,6 +29,9 @@
   let creating = false;
   let joining = false;
   let showQr = false;
+  let chatDraft = '';
+  let chatLogEl: HTMLDivElement | undefined;
+  let stickChatToBottom = true;
 
   $: if ($collabUserName && !nameInput) nameInput = $collabUserName;
 
@@ -116,7 +120,61 @@
   function handleLeave() {
     leaveRoom();
     onLeaveRoom();
+    chatDraft = '';
     addToast(E.toastLeftSession, 'info');
+  }
+
+  function formatChatTime(ts: number): string {
+    return new Date(ts).toLocaleString(undefined, {
+      month: 'numeric',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit'
+    });
+  }
+
+  function onChatScroll() {
+    if (!chatLogEl) return;
+    const gap = chatLogEl.scrollHeight - chatLogEl.scrollTop - chatLogEl.clientHeight;
+    stickChatToBottom = gap < 48;
+  }
+
+  function scrollChatToEnd() {
+    if (!chatLogEl || !stickChatToBottom) return;
+    chatLogEl.scrollTop = chatLogEl.scrollHeight;
+  }
+
+  $: if ($collabChat) queueMicrotask(scrollChatToEnd);
+
+  function handleSendChat() {
+    if (sendChatMessage(chatDraft)) {
+      chatDraft = '';
+      stickChatToBottom = true;
+    }
+  }
+
+  function onChatKey(e: KeyboardEvent) {
+    if (e.key === 'Escape') {
+      e.stopPropagation();
+      return;
+    }
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
+      e.preventDefault();
+      handleSendChat();
+    }
+  }
+
+  async function copyChat() {
+    if ($collabChat.length === 0) return;
+    const text = $collabChat
+      .map((m) => `[${formatChatTime(m.ts)}] ${m.name}\n${m.text}`)
+      .join('\n\n');
+    try {
+      await navigator.clipboard.writeText(text);
+      addToast(E.chatCopied, 'success');
+    } catch {
+      addToast(E.chatCopyFailed, 'error');
+    }
   }
 
   function copyShareCode() {
@@ -178,6 +236,7 @@
       </header>
 
       <div class="panel-body">
+        <div class="panel-scroll">
         <div class="flow-hint">
           <p class="flow-hint-title">{E.collabFlowTitle}</p>
           <ol class="flow-hint-list">
@@ -258,9 +317,6 @@
             <p class="hint">{E.waitingPeers}</p>
           {/if}
 
-          <div class="panel-footer">
-            <button type="button" class="btn danger" on:click={handleLeave}>{E.leaveSession}</button>
-          </div>
         {:else}
           <section class="block">
             <h4 class="block-title">{E.startSession}</h4>
@@ -317,6 +373,49 @@
               {joining ? E.joining : E.joinBtn}
             </button>
           </section>
+        {/if}
+        </div>
+
+        {#if $collabActive}
+          <section class="chat" aria-label={E.chatTitle}>
+            <div class="chat-head">
+              <span class="section-kicker">{E.chatTitle}</span>
+              <button type="button" class="text-btn" on:click={copyChat} disabled={$collabChat.length === 0}>
+                {E.chatCopy}
+              </button>
+            </div>
+            <div class="chat-log" bind:this={chatLogEl} on:scroll={onChatScroll}>
+              {#if $collabChat.length === 0}
+                <p class="hint quiet">{E.chatEmpty}</p>
+              {:else}
+                {#each $collabChat as msg (msg.id)}
+                  <article class="chat-msg">
+                    <header class="chat-meta">
+                      <span class="peer-dot" style="background:{msg.color}"></span>
+                      <span class="chat-name">{msg.name}</span>
+                      <time class="chat-time" datetime={new Date(msg.ts).toISOString()}>{formatChatTime(msg.ts)}</time>
+                    </header>
+                    <p class="chat-text">{msg.text}</p>
+                  </article>
+                {/each}
+              {/if}
+            </div>
+            <form class="chat-form" on:submit|preventDefault={handleSendChat}>
+              <textarea
+                rows="2"
+                maxlength="2000"
+                bind:value={chatDraft}
+                on:keydown={onChatKey}
+                placeholder={E.chatPlaceholder}
+                aria-label={E.chatPlaceholder}
+              ></textarea>
+              <button type="submit" class="btn primary" disabled={!chatDraft.trim()}>{E.chatSend}</button>
+            </form>
+            <p class="hint quiet">{E.chatSessionOnly}</p>
+          </section>
+          <div class="panel-footer">
+            <button type="button" class="btn danger" on:click={handleLeave}>{E.leaveSession}</button>
+          </div>
         {/if}
       </div>
     </aside>
@@ -423,12 +522,98 @@
   .icon-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
   .panel-body {
     flex: 1;
-    overflow-y: auto;
+    min-height: 0;
+    overflow: hidden;
     padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .panel-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
     display: flex;
     flex-direction: column;
     gap: 14px;
   }
+  .chat {
+    flex: 0 1 42%;
+    min-height: 168px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    border-top: 1px solid var(--border);
+    padding-top: 8px;
+  }
+  .chat-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .chat-log {
+    flex: 1;
+    min-height: 72px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .chat-msg {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .chat-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+  .chat-name {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .chat-time {
+    margin-left: auto;
+    font-size: 10px;
+    color: var(--text-muted);
+    flex-shrink: 0;
+  }
+  .chat-text {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--text-primary);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .chat-form {
+    display: flex;
+    align-items: flex-end;
+    gap: 6px;
+  }
+  .chat-form textarea {
+    flex: 1;
+    min-width: 0;
+    resize: none;
+    padding: 7px 9px;
+    font-size: 12px;
+    font-family: var(--font-editor);
+    line-height: 1.4;
+    background: var(--bg-deep);
+    border: 1px solid var(--border);
+    color: var(--text-primary);
+    outline: none;
+  }
+  .chat-form textarea:focus { border-color: var(--accent); }
+  .chat-form textarea::placeholder { color: var(--text-muted); }
+  .chat-form .btn { flex-shrink: 0; }
   .field {
     display: flex;
     flex-direction: column;
@@ -506,7 +691,8 @@
     padding: 0;
     cursor: pointer;
   }
-  .text-btn:hover { color: var(--accent); }
+  .text-btn:hover:not(:disabled) { color: var(--accent); }
+  .text-btn:disabled { opacity: 0.45; cursor: default; }
 
   .action-row {
     display: grid;
@@ -603,8 +789,7 @@
   }
 
   .panel-footer {
-    margin-top: auto;
-    padding-top: 4px;
+    flex-shrink: 0;
   }
 
   .btn {
