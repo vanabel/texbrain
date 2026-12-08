@@ -227,6 +227,8 @@ export type EditorUi = {
   toastCollabJoined: string;
   toastCloneCors: string;
   toastCloneFailed: string;
+  /** Shown when a Vite chunk fails to load after deploy (stale tab). */
+  toastCompileChunkStale: string;
   /** Use {file} {main} */
   toastSwuthesisSetupRedirect: string;
   toastCopyLogSuccess: string;
@@ -523,6 +525,8 @@ export const editorUi: Record<AppLocale, EditorUi> = {
     toastCloneCors:
       'Network/CORS blocked. On localhost use pnpm dev or pnpm preview (zip uses a built-in proxy). On a static host, set Git → Remote CORS proxy to https://cors.isomorphic-git.org or use full git clone.',
     toastCloneFailed: 'Clone failed: {msg}',
+    toastCompileChunkStale:
+      'Compile assets are out of date (site was updated). Hard-refresh the page (⌘⇧R / Ctrl+Shift+R), then compile again.',
     toastSwuthesisSetupRedirect:
       '{file} is a setup snippet, not a standalone document. Compiling {main} instead.',
     toastCopyLogSuccess: 'Compilation log copied',
@@ -813,6 +817,8 @@ export const editorUi: Record<AppLocale, EditorUi> = {
     toastCloneCors:
       '网络/CORS 被拦截。本地请使用 pnpm dev 或 pnpm preview（zip 走内置代理）。静态部署请在 Git → 远程 设置 CORS 代理为 https://cors.isomorphic-git.org 或使用完整 git 克隆。',
     toastCloneFailed: '克隆失败：{msg}',
+    toastCompileChunkStale:
+      '编译资源已过期（站点刚更新）。请硬刷新页面（⌘⇧R / Ctrl+Shift+R）后再编译。',
     toastSwuthesisSetupRedirect: '{file} 只是配置片段，不能单独编译。已改为编译 {main}。',
     toastCopyLogSuccess: '已复制编译日志',
     toastCopyLogFailed: '复制失败：{msg}',

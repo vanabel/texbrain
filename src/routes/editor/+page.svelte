@@ -819,11 +819,29 @@
       synctexModel = undefined;
       bblFile = undefined;
       compileStatus.set('error');
-      compileLog.update(log => [...log, `[error] ${err.message || String(err)}`]);
-      compileSteps = [...compileSteps, `[exception] ${err.message || String(err)}`];
+      const errMsg = err?.message || String(err);
+      compileLog.update((log) => [...log, `[error] ${errMsg}`]);
+      compileSteps = [...compileSteps, `[exception] ${errMsg}`];
+      // After NAS/deploy, open tabs may still reference replaced Vite chunks.
+      if (
+        /dynamically imported module/i.test(errMsg) ||
+        (/Failed to fetch/i.test(errMsg) && /_app\/immutable\//i.test(errMsg))
+      ) {
+        addToast(uiMsg().toastCompileChunkStale, 'warning', 15000);
+        compileLog.update((log) => [
+          ...log,
+          `[${ts()}] tip: hard-refresh (⌘⇧R / Ctrl+Shift+R) then compile again`
+        ]);
+      }
 
       if (isCollabMode) {
-        setCompileResult({ status: 'error', pdf: pdfData ?? null, log: [`[error] ${err.message || String(err)}`], errors: [{ type: 'error', message: err.message || String(err) }], pageCount: 0 });
+        setCompileResult({
+          status: 'error',
+          pdf: pdfData ?? null,
+          log: [`[error] ${errMsg}`],
+          errors: [{ type: 'error', message: errMsg }],
+          pageCount: 0
+        });
       }
     } finally {
       latexEngineMod?.setTexliveProgressReporter(null);
