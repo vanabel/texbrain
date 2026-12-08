@@ -30,16 +30,39 @@ export const staticDiagnostics = writable<
 >([]);
 /** True when the shown PDF may not match current sources. */
 export const pdfStale = writable(false);
-export const toasts = writable<Array<{ id: string; message: string; type: 'info' | 'success' | 'warning' | 'error' }>>([]);
+export type ToastType = 'info' | 'success' | 'warning' | 'error';
+
+export type ToastItem = { id: string; message: string; type: ToastType };
+
+/** Dismissed/active toast log for diagnosis (newest last). */
+export type ToastHistoryItem = ToastItem & { at: number };
+
+const TOAST_HISTORY_MAX = 80;
+
+export const toasts = writable<ToastItem[]>([]);
+export const toastHistory = writable<ToastHistoryItem[]>([]);
+export const toastHistoryOpen = writable(false);
 
 let toastId = 0;
-export function addToast(message: string, type: 'info' | 'success' | 'warning' | 'error' = 'info', duration = 3000) {
+export function addToast(message: string, type: ToastType = 'info', duration?: number) {
   const id = String(++toastId);
-  toasts.update((t) => [...t, { id, message, type }]);
-  if (duration > 0) {
+  const item: ToastItem = { id, message, type };
+  toasts.update((t) => [...t, item]);
+  toastHistory.update((h) => {
+    const next = [...h, { ...item, at: Date.now() }];
+    return next.length > TOAST_HISTORY_MAX ? next.slice(-TOAST_HISTORY_MAX) : next;
+  });
+  // Warnings/errors linger longer by default so they can be read; 0 = stay until closed.
+  const ms =
+    duration !== undefined ? duration : type === 'error' || type === 'warning' ? 12000 : 3000;
+  if (ms > 0) {
     setTimeout(() => {
       toasts.update((t) => t.filter((toast) => toast.id !== id));
-    }, duration);
+    }, ms);
   }
   return id;
+}
+
+export function clearToastHistory() {
+  toastHistory.set([]);
 }

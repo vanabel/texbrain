@@ -199,6 +199,10 @@ export type EditorUi = {
   promptFolderName: string;
 
   // Toasts & errors
+  toastClose: string;
+  toastHistoryShort: string;
+  toastHistoryTitle: string;
+  toastHistoryClear: string;
   toastExportNoFile: string;
   toastExportNoProject: string;
   toastExported: string;
@@ -508,6 +512,10 @@ export const editorUi: Record<AppLocale, EditorUi> = {
     toastDownloadDirSet: 'Download directory set: {name}',
     toastDownloadDirCleared: 'Download directory cleared',
     toastDownloadDirFailed: 'Could not set download directory: {msg}',
+    toastClose: 'Close',
+    toastHistoryShort: 'Notices',
+    toastHistoryTitle: 'Recent notices',
+    toastHistoryClear: 'Clear',
     toastCollabStarted: 'Collaboration session started!',
     toastCollabJoined: 'Joined collaboration session!',
     toastCloneCors:
@@ -793,6 +801,10 @@ export const editorUi: Record<AppLocale, EditorUi> = {
     toastDownloadDirSet: '已设置下载目录：{name}',
     toastDownloadDirCleared: '已清除下载目录',
     toastDownloadDirFailed: '无法设置下载目录：{msg}',
+    toastClose: '关闭',
+    toastHistoryShort: '通知',
+    toastHistoryTitle: '最近通知',
+    toastHistoryClear: '清空',
     toastCollabStarted: '协作已开始！',
     toastCollabJoined: '已加入协作会话！',
     toastCloneCors:
