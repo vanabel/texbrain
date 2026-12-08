@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { compileStatus } from '$lib/stores/app';
+  import { compileStatus, toastHistory, toastHistoryOpen } from '$lib/stores/app';
   import { activeFile } from '$lib/project/store';
   import { gitEnabled, gitCurrentBranch } from '$lib/git/store';
   import { locale } from '$lib/i18n/locale';
@@ -86,7 +86,21 @@
       <span class="status-item">{E.statusUtf8}</span>
       <span class="sep"></span>
       <span class="status-item">{E.statusLatex}</span>
+      <span class="sep"></span>
     {/if}
+    <button
+      type="button"
+      class="status-item notices-btn"
+      class:active={$toastHistoryOpen}
+      title={E.toastHistoryTitle}
+      aria-expanded={$toastHistoryOpen}
+      on:click={() => toastHistoryOpen.update((v) => !v)}
+    >
+      {E.toastHistoryShort}
+      {#if $toastHistory.length > 0}
+        <span class="notices-count">{$toastHistory.length}</span>
+      {/if}
+    </button>
     <span class="sep"></span>
     <span class="status-item credit">
       {#if $locale === 'en'}
@@ -185,6 +199,34 @@
     display: flex;
     align-items: center;
     gap: 4px;
+  }
+
+  .notices-btn {
+    appearance: none;
+    background: transparent;
+    border: none;
+    padding: 0 2px;
+    margin: 0;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    border-radius: 3px;
+  }
+
+  .notices-btn:hover,
+  .notices-btn.active {
+    color: var(--text-primary);
+    background: var(--bg-hover);
+  }
+
+  .notices-count {
+    min-width: 1.1em;
+    padding: 0 3px;
+    border-radius: 3px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.3;
   }
 
   .sep {

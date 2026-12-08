@@ -203,6 +203,7 @@ export type EditorUi = {
   toastHistoryShort: string;
   toastHistoryTitle: string;
   toastHistoryClear: string;
+  toastHistoryEmpty: string;
   toastExportNoFile: string;
   toastExportNoProject: string;
   toastExported: string;
@@ -516,6 +517,7 @@ export const editorUi: Record<AppLocale, EditorUi> = {
     toastHistoryShort: 'Notices',
     toastHistoryTitle: 'Recent notices',
     toastHistoryClear: 'Clear',
+    toastHistoryEmpty: 'No notices yet in this session.',
     toastCollabStarted: 'Collaboration session started!',
     toastCollabJoined: 'Joined collaboration session!',
     toastCloneCors:
@@ -805,6 +807,7 @@ export const editorUi: Record<AppLocale, EditorUi> = {
     toastHistoryShort: '通知',
     toastHistoryTitle: '最近通知',
     toastHistoryClear: '清空',
+    toastHistoryEmpty: '本会话还没有通知。',
     toastCollabStarted: '协作已开始！',
     toastCollabJoined: '已加入协作会话！',
     toastCloneCors:

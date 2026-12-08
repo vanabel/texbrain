@@ -41,28 +41,16 @@
     </div>
   {/if}
 
-  {#if $toastHistory.length > 0}
-    <button
-      type="button"
-      class="history-toggle"
-      class:open={$toastHistoryOpen}
-      on:click={() => toastHistoryOpen.update((v) => !v)}
-      title={E.toastHistoryTitle}
-      aria-expanded={$toastHistoryOpen}
-    >
-      {E.toastHistoryShort}
-      <span class="count">{$toastHistory.length}</span>
-    </button>
-  {/if}
-
   {#if $toastHistoryOpen}
     <div class="history-panel" role="dialog" aria-label={E.toastHistoryTitle}>
       <div class="history-head">
         <strong>{E.toastHistoryTitle}</strong>
         <div class="history-actions">
-          <button type="button" class="linkish" on:click={() => clearToastHistory()}>
-            {E.toastHistoryClear}
-          </button>
+          {#if $toastHistory.length > 0}
+            <button type="button" class="linkish" on:click={() => clearToastHistory()}>
+              {E.toastHistoryClear}
+            </button>
+          {/if}
           <button
             type="button"
             class="close-btn"
@@ -71,15 +59,19 @@
           >&#xd7;</button>
         </div>
       </div>
-      <ul class="history-list">
-        {#each [...$toastHistory].reverse() as item (item.id + ':' + item.at)}
-          <li style="border-left-color: {typeColors[item.type]}">
-            <time>{formatTime(item.at)}</time>
-            <span class="type">{item.type}</span>
-            <span class="msg">{item.message}</span>
-          </li>
-        {/each}
-      </ul>
+      {#if $toastHistory.length === 0}
+        <p class="history-empty">{E.toastHistoryEmpty}</p>
+      {:else}
+        <ul class="history-list">
+          {#each [...$toastHistory].reverse() as item (item.id + ':' + item.at)}
+            <li style="border-left-color: {typeColors[item.type]}">
+              <time>{formatTime(item.at)}</time>
+              <span class="type">{item.type}</span>
+              <span class="msg">{item.message}</span>
+            </li>
+          {/each}
+        </ul>
+      {/if}
     </div>
   {/if}
 </div>
@@ -89,10 +81,12 @@
     position: fixed;
     top: 52px;
     right: 12px;
+    bottom: calc(var(--statusbar-h, 22px) + 10px);
     z-index: 9999;
     display: flex;
     flex-direction: column;
     align-items: flex-end;
+    justify-content: flex-start;
     gap: 6px;
     max-width: min(360px, calc(100vw - 24px));
     pointer-events: none;
@@ -142,42 +136,23 @@
     color: var(--text-primary);
   }
 
-  .history-toggle {
-    pointer-events: auto;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 4px 10px;
-    font-size: 11px;
-    color: var(--text-secondary);
-    background: var(--bg-elevated);
-    border: 1px solid var(--border);
-    border-radius: 4px;
-  }
-
-  .history-toggle:hover,
-  .history-toggle.open {
-    color: var(--text-primary);
-    border-color: var(--accent);
-  }
-
-  .history-toggle .count {
-    min-width: 1.25em;
-    padding: 0 4px;
-    border-radius: 3px;
-    background: var(--bg-hover);
-    font-variant-numeric: tabular-nums;
-  }
-
   .history-panel {
+    margin-top: auto;
     pointer-events: auto;
-    width: 100%;
+    width: min(360px, calc(100vw - 24px));
     max-height: min(420px, 55vh);
     display: flex;
     flex-direction: column;
     background: var(--bg-elevated);
     border: 1px solid var(--border);
     box-shadow: 0 8px 24px color-mix(in srgb, var(--bg-base) 55%, transparent);
+  }
+
+  .history-empty {
+    margin: 0;
+    padding: 14px 12px;
+    font-size: 12px;
+    color: var(--text-muted);
   }
 
   .history-head {
