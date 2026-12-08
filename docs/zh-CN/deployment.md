@@ -103,10 +103,37 @@ pnpm pm2:delete
             ├─ /__texbrain_ctan_ustc/      → USTC 镜像
             ├─ /__texbrain_ctan_tsinghua/ → 清华镜像
             ├─ /__texbrain_signaling      → TeXbrain PM2（WebSocket 升级，协作信令）
+            ├─ /__texbrain_turn           → TeXbrain PM2（Cloudflare TURN 临时凭证，普通 HTTP）
             └─ /                         → TeXbrain PM2（如 127.0.0.1:19903）
 ```
 
 协作（Collab）用 **y-webrtc**：浏览器之间直连，但需要信令服务器互相发现。公网 `signaling.yjs.dev` 经常不可用。TeXbrain 默认使用 **同域** `wss://你的域名/__texbrain_signaling`（由 `serve:prod` 内嵌）。**cloudflared 本身一般没问题**；若前面还有 Nginx，必须为该路径打开 WebSocket 升级，否则会一直「等待加入」。
+
+#### Cloudflare TURN（推荐，跨网更稳）
+
+信令只能「发现对方」；真正传工程靠 WebRTC。两边都在严格 NAT / 校园网时，直连常会失败（访客提示「尚未收到主机文件」）。这时需要 **TURN 中继**。
+
+TeXbrain 支持 **Cloudflare Realtime TURN**（每月约 1000 GB 免费额度，自用通常够用）：
+
+1. 打开 [Cloudflare Dashboard → Realtime → TURN Server](https://dash.cloudflare.com/?to=/:account/realtime/turn)，创建一个 TURN key，保存 **Key ID** 与 **Secret**（Secret 只显示一次）。
+2. 在 NAS 仓库根目录写入 `.env`（已 gitignore，勿提交）：
+
+```bash
+TEXBRAIN_TURN_KEY_ID=你的_uid
+TEXBRAIN_TURN_KEY_API_TOKEN=你的_secret
+# 可选：凭证有效期秒数，默认 86400
+# TEXBRAIN_TURN_TTL=86400
+```
+
+也可在启动 PM2 前 export 同名环境变量（`ecosystem.config.cjs` 会透传）。
+
+3. `pnpm pm2:restart` 后看日志应出现 `collab TURN: … (Cloudflare)`；自检：
+
+```bash
+curl -sS "https://tex.vanabel.cn/__texbrain_turn" | head -c 200
+```
+
+应返回 `"configured":true` 与 `iceServers` 数组。若 `"configured":false`，说明密钥未读到。主机与访客开始/加入协作时，浏览器控制台会出现 `[texbrain:collab] turn:ready`。
 
 **cloudflared** `ingress` 示例（概念上，按你实际配置文件调整）：
 

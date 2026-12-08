@@ -36,6 +36,44 @@ function collabSignalingUrls(): string[] {
   return ['ws://127.0.0.1:4444'];
 }
 
+type IceServer = RTCIceServer;
+
+/**
+ * Fetch short-lived Cloudflare TURN iceServers from same-origin `/__texbrain_turn`.
+ * Returns null when TURN is not configured or minting fails (collab still tries STUN/direct).
+ */
+async function fetchCollabIceServers(): Promise<IceServer[] | null> {
+  try {
+    const res = await fetch('/__texbrain_turn', { method: 'GET', cache: 'no-store' });
+    if (res.status === 503) {
+      collabLog('turn:not-configured');
+      return null;
+    }
+    if (!res.ok) {
+      collabLog('turn:http-error', { status: res.status });
+      return null;
+    }
+    const data = (await res.json()) as { configured?: boolean; iceServers?: IceServer[] };
+    const list = Array.isArray(data.iceServers) ? data.iceServers : [];
+    if (!list.length) {
+      collabLog('turn:empty');
+      return null;
+    }
+    collabLog('turn:ready', { servers: list.length, configured: data.configured !== false });
+    return list;
+  } catch (err) {
+    collabLog('turn:fetch-failed', { error: String(err) });
+    return null;
+  }
+}
+
+async function collabPeerOpts(): Promise<{ config: { iceServers: IceServer[] } } | Record<string, never>> {
+  const iceServers = await fetchCollabIceServers();
+  if (!iceServers?.length) return {};
+  // simple-peer / y-webrtc: peerOpts.config → RTCPeerConnection({ iceServers })
+  return { config: { iceServers } };
+}
+
 const CHAT_ARRAY = 'chat';
 const CHAT_MAX = 400;
 const CHAT_TEXT_MAX = 2000;
@@ -376,15 +414,16 @@ function toArrayBuffer(data: Uint8Array): ArrayBuffer {
 }
 
 /** Start a session: 5-char 识别码 + 6-char 验证码 (letters + digits). */
-export function createRoom(
+export async function createRoom(
   projectFiles: Map<string, string>,
   binaryFiles: Map<string, ArrayBuffer>,
   entryPointPath: string | null
-): string {
+): Promise<string> {
   const shareCode = randomToken(SHARE_CODE_LEN);
   const accessPin = randomToken(ACCESS_PIN_LEN);
   const signalingId = signalingRoomId(shareCode);
   const encryptionKey = deriveEncryptionKey(accessPin);
+  const peerOpts = await collabPeerOpts();
 
   const doc = new Y.Doc();
   ydoc = doc;
@@ -421,13 +460,15 @@ export function createRoom(
     textFiles: projectFiles.size,
     binaryFiles: binaryFiles.size,
     entryPoint: entryPointPath,
-    signaling: collabSignalingUrls()
+    signaling: collabSignalingUrls(),
+    turn: Boolean((peerOpts as { config?: { iceServers?: unknown[] } }).config?.iceServers?.length)
   });
 
   provider = new WebrtcProvider(signalingId, doc, {
     signaling: collabSignalingUrls(),
     maxConns: 20,
-    password: encryptionKey
+    password: encryptionKey,
+    peerOpts
   });
 
   setupPeerListeners();
@@ -465,14 +506,19 @@ export function joinRoom(shareCodeOrCombined: string, accessPin: string | null):
     signaling: collabSignalingUrls()
   });
 
-  return new Promise((resolve) => {
+  return collabPeerOpts().then((peerOpts) => new Promise<void>((resolve) => {
     const doc = new Y.Doc();
     ydoc = doc;
+
+    collabLog('guest:peerOpts', {
+      turn: Boolean((peerOpts as { config?: { iceServers?: unknown[] } }).config?.iceServers?.length)
+    });
 
     provider = new WebrtcProvider(signalingId, doc, {
       signaling: collabSignalingUrls(),
       maxConns: 20,
-      password: encryptionKey
+      password: encryptionKey,
+      peerOpts
     });
 
     setupPeerListeners();
@@ -516,7 +562,7 @@ export function joinRoom(shareCodeOrCombined: string, accessPin: string | null):
 
     // Host may be offline; still enter the room so the UI can show status.
     setTimeout(() => done('timeout-15s'), 15000);
-  });
+  }));
 }
 
 /**

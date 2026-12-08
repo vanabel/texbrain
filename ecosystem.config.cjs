@@ -14,7 +14,18 @@ module.exports = {
       max_memory_restart: '512M',
       env: {
         NODE_ENV: 'production',
-        PORT: process.env.PORT || '19903'
+        PORT: process.env.PORT || '19903',
+        // Cloudflare TURN: prefer repo-root `.env` (loaded by serve-prod).
+        // Only forward non-empty values so empty PM2 stubs do not block `.env`.
+        ...(process.env.TEXBRAIN_TURN_KEY_ID
+          ? { TEXBRAIN_TURN_KEY_ID: process.env.TEXBRAIN_TURN_KEY_ID }
+          : {}),
+        ...(process.env.TEXBRAIN_TURN_KEY_API_TOKEN
+          ? { TEXBRAIN_TURN_KEY_API_TOKEN: process.env.TEXBRAIN_TURN_KEY_API_TOKEN }
+          : {}),
+        ...(process.env.TEXBRAIN_TURN_TTL
+          ? { TEXBRAIN_TURN_TTL: process.env.TEXBRAIN_TURN_TTL }
+          : {})
       }
     },
     {

@@ -6,6 +6,7 @@ import { defineConfig, type Plugin } from 'vite';
 import { nodePolyfills } from 'vite-plugin-node-polyfills';
 import { texlivePlugin } from './vite-texlive-plugin';
 import { attachCollabSignaling } from './scripts/collab-signaling-lib.mjs';
+import { handleTurnHttp } from './scripts/collab-turn-lib.mjs';
 
 /** Injected into the client bundle at `vite build` / `vite dev` (see `src/lib/build-meta.ts`). */
 function texbrainBuildMeta(): { revision: string; repoBase: string } {
@@ -75,11 +76,25 @@ const texbrainSignalingProxy = {
   }
 } as const;
 
+function mountCollabTurn(middlewares: {
+  use: (fn: (req: http.IncomingMessage, res: http.ServerResponse, next: () => void) => void) => void;
+}) {
+  middlewares.use((req, res, next) => {
+    const pathname = (req.url || '').split('?')[0];
+    if (pathname === '/__texbrain_turn' || pathname.startsWith('/__texbrain_turn/')) {
+      void handleTurnHttp(req, res);
+      return;
+    }
+    next();
+  });
+}
+
 function collabSignalingDevPlugin(): Plugin {
   let started = false;
   return {
     name: 'texbrain-collab-signaling',
-    configureServer() {
+    configureServer(viteServer) {
+      mountCollabTurn(viteServer.middlewares);
       if (started) return;
       started = true;
       const server = http.createServer((_req, res) => {
@@ -97,6 +112,9 @@ function collabSignalingDevPlugin(): Plugin {
           console.warn('collab signaling:', err.message);
         }
       });
+    },
+    configurePreviewServer(viteServer) {
+      mountCollabTurn(viteServer.middlewares);
     }
   };
 }

@@ -112,10 +112,37 @@ Browser → Cloudflare (tex.example.com)
              ├─ /__texbrain_ctan_ustc/      → USTC mirror
              ├─ /__texbrain_ctan_tsinghua/ → Tsinghua mirror
              ├─ /__texbrain_signaling      → TeXbrain PM2 (WebSocket upgrade, collab)
+             ├─ /__texbrain_turn           → TeXbrain PM2 (Cloudflare TURN credentials, plain HTTP)
              └─ /                         → TeXbrain PM2 (e.g. 127.0.0.1:19903)
 ```
 
 Collab uses **y-webrtc**. Peers need a signaling server; public `signaling.yjs.dev` is often unreachable. TeXbrain defaults to same-origin `wss://your-host/__texbrain_signaling` (embedded in `serve:prod`). **cloudflared is usually fine**; if Nginx sits in front, it must upgrade WebSockets for that path or hosts stay on “Waiting for others…”.
+
+#### Cloudflare TURN (recommended for strict NAT)
+
+Signaling only discovers peers; file sync is WebRTC. Behind campus / carrier NAT, direct ICE often fails (guest sees “connected but no host files”). **TURN** relays traffic as a fallback.
+
+TeXbrain supports **Cloudflare Realtime TURN** (~1000 GB/month free tier; enough for personal use):
+
+1. In [Cloudflare Dashboard → Realtime → TURN Server](https://dash.cloudflare.com/?to=/:account/realtime/turn), create a TURN key and save the **Key ID** and **Secret** (secret is shown once).
+2. Put them in a repo-root `.env` on the host (gitignored):
+
+```bash
+TEXBRAIN_TURN_KEY_ID=your_uid
+TEXBRAIN_TURN_KEY_API_TOKEN=your_secret
+# optional TTL seconds (default 86400)
+# TEXBRAIN_TURN_TTL=86400
+```
+
+Or export the same variables before `pnpm pm2:start` / `pm2:restart` (`ecosystem.config.cjs` forwards them).
+
+3. After restart, logs should show `collab TURN: … (Cloudflare)`. Check:
+
+```bash
+curl -sS "https://your-host/__texbrain_turn" | head -c 200
+```
+
+Expect `"configured":true` and an `iceServers` array. `"configured":false` means the keys were not loaded. Host/guest consoles should log `[texbrain:collab] turn:ready` when starting or joining.
 
 **cloudflared** `ingress` (adjust to your config file):
 

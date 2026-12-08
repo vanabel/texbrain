@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { attachCollabSignaling } from './collab-signaling-lib.mjs';
+import { handleTurnHttp, turnConfigured } from './collab-turn-lib.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '../build');
@@ -145,6 +146,10 @@ const server = http.createServer((req, res) => {
     res.end('texbrain collab signaling (use WebSocket)\n');
     return;
   }
+  if (pathname === '/__texbrain_turn' || pathname.startsWith('/__texbrain_turn/')) {
+    void handleTurnHttp(req, res);
+    return;
+  }
   for (const rule of CTAN_PROXIES) {
     if (pathname.startsWith(rule.prefix)) {
       proxyToUpstream(req, res, rule);
@@ -159,5 +164,10 @@ attachCollabSignaling(server, '/__texbrain_signaling');
 server.listen(PORT, () => {
   console.log(`TeXbrain static + CTAN proxy listening on http://127.0.0.1:${PORT}`);
   console.log(`  collab signaling: ws://127.0.0.1:${PORT}/__texbrain_signaling`);
+  console.log(
+    turnConfigured()
+      ? `  collab TURN:     http://127.0.0.1:${PORT}/__texbrain_turn (Cloudflare)`
+      : `  collab TURN:     not configured (set TEXBRAIN_TURN_KEY_ID + TEXBRAIN_TURN_KEY_API_TOKEN)`
+  );
   console.log(`  build root: ${ROOT}`);
 });

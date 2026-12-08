@@ -1465,7 +1465,7 @@
     }
 
     const ep = get(entryPoint);
-    createRoom(projectFiles, binaryFiles, ep);
+    await createRoom(projectFiles, binaryFiles, ep);
     const af = get(activeFile);
     if (af?.path) setCurrentFile(af.path);
     addToast(uiMsg().toastCollabStarted, 'success');
